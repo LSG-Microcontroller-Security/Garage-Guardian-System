@@ -395,10 +395,10 @@ void initilizeEEPromData()
 	_tempMax = atoi(_bufTemperatureMax);
 
 	eepromRW->eeprom_read_string(_addressStartDeviceAddress, _bufDeviceAddress, BUFSIZEDEVICEADDRESS);
-	_deviceAddress = "DC" + String(_bufDeviceAddress);
+	_deviceAddress = "1887,40,d33d50";//"DC" + String(_bufDeviceAddress);
 
 	eepromRW->eeprom_read_string(_addressStartDeviceName, _bufDeviceName, BUFSIZEDEVICENAME);
-	_deviceName = String(_bufDeviceName);
+	_deviceName = "Redmi9A";//String(_bufDeviceName);
 
 	eepromRW->eeprom_read_string(_addressStartDeviceAddress2, _bufDeviceAddress2, BUFSIZEDEVICEADDRESS);
 	_deviceAddress2 = String(_bufDeviceAddress2);
