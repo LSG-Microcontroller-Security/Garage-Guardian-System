@@ -56,6 +56,7 @@ int temp;
 #include <MySim900.h>
 #include <ActivityManager.h>
 #include <TimeLib.h>
+#include <SoftwareSerial.h>
 
 char version[15] = "-G01 1.10-alfa";
 
@@ -234,8 +235,8 @@ MyBlueTooth btSerial(&Serial, bluetoothKeyPin, bluetoothTransistorPin, 38400, 96
 
 
 //using in arduino ide enviroment
-#define _DEBUG 
-#define _HARDWARE_CODE
+//#define _DEBUG 
+//#define _HARDWARE_CODE
 
 void setup()
 {
