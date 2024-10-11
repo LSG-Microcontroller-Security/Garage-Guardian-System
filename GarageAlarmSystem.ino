@@ -1286,6 +1286,12 @@ int freeRam()
 
 void sendMessageToComunicatorDevice(String message)
 {
+	if ((millis() < delayTimeForPhoneDeviceDetected)) {
+		delayTimeForPhoneDeviceDetected = 0;
+		return;
+	}
+
+
 	digitalWrite(softwareSerialExternalDevicesPinAlarm, LOW);
 	bool isMessageReceived = false;
 	delay(1000);
