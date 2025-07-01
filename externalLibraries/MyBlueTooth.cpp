@@ -1,7 +1,4 @@
 #include "MyBlueTooth.h"
-
-
-
 //MyBlueTooth::MyBlueTooth(uint8_t blueToothKeyPin,
 //	uint8_t baseTransistorPin,
 //	long baudRateProgramMode,
@@ -20,7 +17,6 @@
 //
 //	pinMode(_baseTransistorPin, OUTPUT);
 //}
-
 MyBlueTooth::MyBlueTooth(
 	uint8_t blueToothKeyPin,
 	uint8_t baseTransistorPin,

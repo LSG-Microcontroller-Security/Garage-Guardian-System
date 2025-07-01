@@ -53,29 +53,18 @@ int temp;
 #include <LSGEEpromRW.h>
 #include <EEPROM.h>
 #include <StringFunctions.h>
-
 #include <ActivityManager.h>
 #include <TimeLib.h>
 #include <SoftwareSerial.h>
-
 char version[15] = "-G02 2.20-alfa";
-
 ActivityManager* _delayForTemperature = new ActivityManager(2 * 60);
-
 ActivityManager* _delayForVoltage = new ActivityManager(5 * 60);
-
 //ActivityManager* _delayForFindPhone = new ActivityManager(30);
-
 // ActivityManager* _delayForSignalStrength = new ActivityManager(30);
-
 // ActivityManager* _delayForGetDataFromExternalDevice = new ActivityManager(30);
-
 String _oldPassword = "";
-
 String _newPassword = "";
-
 const byte _addressStartBufTemperatureIsOn = 14;
-
 const byte _addressStartBufTemperatureMax = 16;
 
 const byte _addressStartBufPirSensorIsON = 19;
@@ -277,9 +266,7 @@ void setup()
 
 }
 
-void loop()
-{
-
+void loop(){
 	//if (_findOutPhonesMode == 1 && _isMasterMode == false)
 	//{
 	//	//Serial.println(F("endBT"));
@@ -290,25 +277,15 @@ void loop()
 	//	/*buzzerFunction(buzzerPin, 1200, 500);
 	//	buzzerFunction(buzzerPin, 1400, 500);*/
 	//}
-
 	//isMyPhoneDetected();
-
 	//return;
-
-	while (!_isTimeInitialize)
-	{
+	while (!_isTimeInitialize){
 		String receivedMessage = "";
-
 		digitalWrite(softwareSerialExternalDevicesPinAlarm, LOW);
-
 		receivedMessage = getSerialMessageFromExternalDevice();
-
 		// receivedMessage = "H1700";  using for test
-
-		if (receivedMessage.startsWith("H"))
-		{
+		if (receivedMessage.startsWith("H")){
 			String hour = receivedMessage.substring(1, 3);
-
 			String minute = (receivedMessage.substring(3, 5));
 
 			setTime(hour.toInt(), minute.toInt(), 1, 1, 1, 2019);
@@ -352,9 +329,7 @@ void loop()
 
 	////When hour was sent and bluetooth time is finished always turn on alarm
 	_isAlarmOn = true;
-
-	if (_findOutPhonesMode == 1 && _isMasterMode == false)
-	{
+	if (_findOutPhonesMode == 1 && _isMasterMode == false){
 		//Serial.println(F("endBT"));
 		btSerial.Reset_To_Master_Mode();
 		//btSerial.findModeV3();
@@ -363,7 +338,6 @@ void loop()
 		buzzerFunction(buzzerPin, 1200, 500);
 		buzzerFunction(buzzerPin, 1400, 500);
 	}
-
 	// resetTimeAlarm();
 
 	isMyPhoneDetected();
