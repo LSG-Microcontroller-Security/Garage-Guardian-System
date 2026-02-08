@@ -24,7 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="GarageAlarmSystem2.ino" />
-    <ClCompile Include="..\externalLibraries\MyBlueTooth.cpp">
+    <ClCompile Include="MyBlueTooth.cpp">
       <Filter>_library</Filter>
     </ClCompile>
   </ItemGroup>
@@ -32,7 +32,7 @@
     <ClInclude Include="__vm\.GarageAlarmSystem2.vsarduino.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\externalLibraries\MyBlueTooth.h">
+    <ClInclude Include="MyBlueTooth.h">
       <Filter>_library</Filter>
     </ClInclude>
   </ItemGroup>

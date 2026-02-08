@@ -19,13 +19,13 @@
     <ClInclude Include="__vm\.GarageAlarmSystem.vsarduino.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="externalLibraries\MyBlueTooth.h">
+    <ClInclude Include="..\..\MicroControllerTeamProject\libraries\MyBlueTooth\MyBlueTooth.h">
       <Filter>_library</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="GarageAlarmSystem.ino" />
-    <ClCompile Include="externalLibraries\MyBlueTooth.cpp">
+    <ClCompile Include="..\..\MicroControllerTeamProject\libraries\MyBlueTooth\MyBlueTooth.cpp">
       <Filter>_library</Filter>
     </ClCompile>
   </ItemGroup>
