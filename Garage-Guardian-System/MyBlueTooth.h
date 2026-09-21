@@ -10,7 +10,6 @@ public:
 	MyBlueTooth(uint8_t blueToothKeyPin,uint8_t baseTransistorPin,long baudRateProgramMode,long baudRateReceveMode);
 	~MyBlueTooth();
 	void begin(long baudrate);
-	void print(String message);
 	void println(String message);
 	String GetPassword();
 	String GetPasswordV3();
@@ -22,7 +21,7 @@ public:
 	void turnOffBlueTooth();
 	void turnOnBlueTooth();
 	void findModeV3();
-	void ReceveMode();
+	void ReceviMode();
 	void  ProgramMode();
 	void reset();
 	void  Reset_To_Slave_Mode();
@@ -43,6 +42,7 @@ public:
 	bool blueToothOn;
 	bool blueToothOff;
 	String SplitStringIndex(String data, char separator, int index);
+	void consumeResponse();
 	String GetOldPassword();
 	String GetOldPasswordV3();
 };

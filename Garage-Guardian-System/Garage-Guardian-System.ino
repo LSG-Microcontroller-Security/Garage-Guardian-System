@@ -245,7 +245,7 @@ void setup()
 	Serial.println(_oldPassword);
 #endif // _DEBUG
 
-	btSerial.ReceveMode();
+	btSerial.ReceviMode();
 
 	initilizeEEPromData();
 
