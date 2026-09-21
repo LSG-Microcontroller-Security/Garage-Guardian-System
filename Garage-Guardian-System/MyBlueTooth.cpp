@@ -21,12 +21,11 @@ MyBlueTooth::MyBlueTooth(
 	uint8_t blueToothKeyPin,
 	uint8_t baseTransistorPin,
 	long baudRateProgramMode,
-	long baudRateReceveMode)
-{
+	long baudRateReceveMode) {
 	/*_softwareSerial = nullptr;*/
 	_blueToothKeyPin = blueToothKeyPin;
 	_baseTransistorPin = baseTransistorPin;
-	
+
 
 	_baudRateProgramMode = baudRateProgramMode;
 	_baudRateReceveMode = baudRateReceveMode;
@@ -35,26 +34,23 @@ MyBlueTooth::MyBlueTooth(
 	pinMode(_baseTransistorPin, OUTPUT);
 }
 
-MyBlueTooth::~MyBlueTooth()
-{
+MyBlueTooth::~MyBlueTooth() {
 	/*delete(_softwareSerial);*/
 	//delete(_hardwareSerial);
 }
 
-void MyBlueTooth::println(String message)
-{
+void MyBlueTooth::println(String message) {
 	/*if (_softwareSerial != nullptr)
 	{
 		_softwareSerial->println(message);
 	}
 	else*/
 	//{
-		Serial.println(message);
-//	}
+	Serial.println(message);
+	//	}
 }
 
-void  MyBlueTooth::Clear2()
-{
+void  MyBlueTooth::Clear2() {
 	//if (_softwareSerial != NULL)
 	//{
 	//	//_softwareSerial->clearWriteError();
@@ -69,21 +65,19 @@ void  MyBlueTooth::Clear2()
 	//}
 }
 
-void  MyBlueTooth::Flush()
-{
+void  MyBlueTooth::Flush() {
 	/*if (_softwareSerial != NULL)
 	{
 		_softwareSerial->flush();
 	}
 	else
 	{*/
-		Serial.flush();
+	Serial.flush();
 	//}
 
 }
 
-bool  MyBlueTooth::IsDeviceDetected(String deviceAddress, String deviceName)
-{
+bool  MyBlueTooth::IsDeviceDetected(String deviceAddress, String deviceName) {
 	//if (_softwareSerial != nullptr)
 	//{
 	//	return;
@@ -113,31 +107,28 @@ bool  MyBlueTooth::IsDeviceDetected(String deviceAddress, String deviceName)
 	//	}
 	//}
 	//else {
-		clearBuffer();
+	clearBuffer();
 
-		Serial.print("AT+RNAME?" + deviceAddress + "\r\n");
+	Serial.print("AT+RNAME?" + deviceAddress + "\r\n");
 
-		delay(5000);
+	delay(5000);
 
-		String phoneName = Serial.readString();
+	String phoneName = Serial.readString();
 
-		//Serial.println(phoneName);
+	//Serial.println(phoneName);
 
-		String command = "+RNAME:" + deviceName;
+	String command = "+RNAME:" + deviceName;
 
-		if (phoneName.indexOf(command) > -1)
-		{
-			//Serial.println("trovato");
-			return true;
-		}
-		else
-		{
-			return false;
-		}
+	if (phoneName.indexOf(command) > -1) {
+		//Serial.println("trovato");
+		return true;
+	}
+	else {
+		return false;
+	}
 }
 
-void  MyBlueTooth::Reset_To_Slave_Mode()
-{
+void  MyBlueTooth::Reset_To_Slave_Mode() {
 	ProgramMode();
 
 	//if (_softwareSerial != NULL)
@@ -160,24 +151,23 @@ void  MyBlueTooth::Reset_To_Slave_Mode()
 	//}
 	//else
 	//{
-		Serial.println(F("AT+ROLE=0"));
+	Serial.println(F("AT+ROLE=0"));
 
-		Serial.readString();
+	Serial.readString();
 
-		delay(1500);
-		//UART STANDARD
-		Serial.println(F("AT+UART=9600,0,0"));
+	delay(1500);
+	//UART STANDARD
+	Serial.println(F("AT+UART=9600,0,0"));
 
-		Serial.readString();
+	Serial.readString();
 
-		delay(1500);
+	delay(1500);
 
-		ReceveMode();
-	}
+	ReceveMode();
+}
 
 
-void MyBlueTooth::Reset_To_Master_Mode()
-{
+void MyBlueTooth::Reset_To_Master_Mode() {
 	ProgramMode();
 	/*if (_softwareSerial != nullptr)
 	{
@@ -189,18 +179,17 @@ void MyBlueTooth::Reset_To_Master_Mode()
 	}
 	else
 	{*/
-		Serial.println(F("AT+ROLE=1"));
+	Serial.println(F("AT+ROLE=1"));
 
-		delay(2000);
+	delay(2000);
 
-		Serial.println(F("AT+CMODE=0"));
+	Serial.println(F("AT+CMODE=0"));
 
-		delay(2000);
+	delay(2000);
 
 }
 
-void  MyBlueTooth::findModeV3()
-{
+void  MyBlueTooth::findModeV3() {
 	digitalWrite(_baseTransistorPin, LOW);
 	delay(2000);
 	digitalWrite(_blueToothKeyPin, HIGH);
@@ -211,8 +200,7 @@ void  MyBlueTooth::findModeV3()
 	delay(2000);
 }
 
-void  MyBlueTooth::ProgramMode()
-{
+void  MyBlueTooth::ProgramMode() {
 	digitalWrite(_blueToothKeyPin, HIGH);
 	digitalWrite(_baseTransistorPin, LOW);
 	delay(1000);
@@ -222,8 +210,7 @@ void  MyBlueTooth::ProgramMode()
 	delay(2000);
 }
 
-void MyBlueTooth::ReceveMode()
-{
+void MyBlueTooth::ReceveMode() {
 	digitalWrite(_blueToothKeyPin, LOW);
 
 	digitalWrite(_baseTransistorPin, LOW);
@@ -239,33 +226,30 @@ void MyBlueTooth::ReceveMode()
 	delay(2000);
 }
 
-void MyBlueTooth::print(String message)
-{
+void MyBlueTooth::print(String message) {
 	/*if (_softwareSerial != NULL)
 	{
 		_softwareSerial->print(message);
 	}
 	else
 	{*/
-		//_hardwareSerial->print(message);
-		Serial.println(message);
+	//_hardwareSerial->print(message);
+	Serial.println(message);
 	//}
 }
 
-void MyBlueTooth::begin(long baudrate)
-{
+void MyBlueTooth::begin(long baudrate) {
 	/*if (_softwareSerial != NULL)
 	{
 		_softwareSerial->begin(baudrate);
 	}
 	else
 	{*/
-		Serial.begin(baudrate);
+	Serial.begin(baudrate);
 	//}
 }
 
-int MyBlueTooth::available()
-{
+int MyBlueTooth::available() {
 	//if (_softwareSerial != NULL)
 	//{
 	//	//Serial.println("Leggo");
@@ -274,25 +258,23 @@ int MyBlueTooth::available()
 	//else
 	//{
 		//return _hardwareSerial->available();
-		return Serial.available();
+	return Serial.available();
 	//}
 }
 
-String MyBlueTooth::readString()
-{
+String MyBlueTooth::readString() {
 	/*if (_softwareSerial != NULL)
 	{
 		return _softwareSerial->readString();
 	}
 	else
 	{*/
-		//return _hardwareSerial->readString();
-		return Serial.readString();
+	//return _hardwareSerial->readString();
+	return Serial.readString();
 	//}
 }
 
-void MyBlueTooth::clearBuffer()
-{
+void MyBlueTooth::clearBuffer() {
 	/*if (_softwareSerial != NULL)
 	{
 		for (int i = 0; i < 2; i++)
@@ -302,39 +284,33 @@ void MyBlueTooth::clearBuffer()
 	}
 	else
 	{*/
-		for (int i = 0; i < 2; i++)
-		{
-			Serial.readString();
-		}
+	for (int i = 0; i < 2; i++) {
+		Serial.readString();
+	}
 	//}
 }
 
-void MyBlueTooth::turnOnBlueTooth()
-{
+void MyBlueTooth::turnOnBlueTooth() {
 	digitalWrite(_baseTransistorPin, HIGH);
 	blueToothOff = false;
 	blueToothOn = true;
 }
 
-void MyBlueTooth::turnOffBlueTooth()
-{
+void MyBlueTooth::turnOffBlueTooth() {
 	digitalWrite(_baseTransistorPin, LOW);
 	blueToothOff = true;
 	blueToothOn = false;
 }
 
-bool MyBlueTooth::isBlueToothOff()
-{
+bool MyBlueTooth::isBlueToothOff() {
 	return blueToothOff;
 }
 
-bool MyBlueTooth::isBlueToothOn()
-{
+bool MyBlueTooth::isBlueToothOn() {
 	return blueToothOn;
 }
 
-void MyBlueTooth::SetPassword(String password)
-{
+void MyBlueTooth::SetPassword(String password) {
 	ProgramMode();
 	//println("AT+PSWD=" + password);
 	Serial.print(F("AT+PSWD=")); Serial.println(password);
@@ -346,8 +322,7 @@ void MyBlueTooth::SetPassword(String password)
 	ReceveMode();
 }
 
-void MyBlueTooth::SetBlueToothName(String name)
-{
+void MyBlueTooth::SetBlueToothName(String name) {
 	ProgramMode();
 	Serial.print(F("AT+NAME=")); Serial.println(name);
 	delay(2000);
@@ -355,12 +330,10 @@ void MyBlueTooth::SetBlueToothName(String name)
 	ReceveMode();
 }
 
-String MyBlueTooth::GetPassword()
-{
+String MyBlueTooth::GetPassword() {
 	_oldPassword.trim();
 
-	if (_oldPassword == "")
-	{
+	if (_oldPassword == "") {
 		ProgramMode();
 
 		GetOldPassword();
@@ -370,12 +343,10 @@ String MyBlueTooth::GetPassword()
 	return _oldPassword;
 }
 
-String MyBlueTooth::GetPasswordV3()
-{
+String MyBlueTooth::GetPasswordV3() {
 	_oldPassword.trim();
 
-	if (_oldPassword == "")
-	{
+	if (_oldPassword == "") {
 		ProgramMode();
 
 		GetOldPasswordV3();
@@ -385,8 +356,7 @@ String MyBlueTooth::GetPasswordV3()
 	return _oldPassword;
 }
 
-String MyBlueTooth::GetOldPassword()
-{
+String MyBlueTooth::GetOldPassword() {
 	_oldPassword = "";
 
 	clearBuffer();
@@ -395,12 +365,10 @@ String MyBlueTooth::GetOldPassword()
 
 	delay(5000);
 
-	if (available() > 0)
-	{
+	if (available() > 0) {
 		String getData = readString();
 
-		if (getData.startsWith(F("+PSWD:")))
-		{
+		if (getData.startsWith(F("+PSWD:"))) {
 			_oldPassword = getData.substring(6);
 			_oldPassword = SplitStringIndex(_oldPassword, '\r', 0);
 		}
@@ -409,8 +377,7 @@ String MyBlueTooth::GetOldPassword()
 	return _oldPassword;
 }
 
-String MyBlueTooth::GetOldPasswordV3()
-{
+String MyBlueTooth::GetOldPasswordV3() {
 	_oldPassword = "";
 
 	clearBuffer();
@@ -419,12 +386,10 @@ String MyBlueTooth::GetOldPasswordV3()
 
 	delay(5000);
 
-	if (available() > 0)
-	{
+	if (available() > 0) {
 		String getData = readString();
 
-		if (getData.startsWith(F("+PIN:")))
-		{
+		if (getData.startsWith(F("+PIN:"))) {
 			_oldPassword = getData.substring(5);
 			_oldPassword = SplitStringIndex(_oldPassword, '\r', 0);
 		}
@@ -433,8 +398,7 @@ String MyBlueTooth::GetOldPasswordV3()
 	return _oldPassword;
 }
 
-String MyBlueTooth::SplitStringIndex(String data, char separator, int index)
-{
+String MyBlueTooth::SplitStringIndex(String data, char separator, int index) {
 	int found = 0;
 	int strIndex[] = { 0, -1 };
 	int maxIndex = data.length() - 1;
@@ -449,21 +413,18 @@ String MyBlueTooth::SplitStringIndex(String data, char separator, int index)
 	return found > index ? data.substring(strIndex[0], strIndex[1]) : "";
 }
 
-void MyBlueTooth::reset()
-{
+void MyBlueTooth::reset() {
 	ProgramMode();
 	Serial.println(F("AT+RESET"));
 	delay(3000);
 	ReceveMode();
 }
 
-String MyBlueTooth::getVersion()
-{
+String MyBlueTooth::getVersion() {
 	ProgramMode();
 	Serial.println(F("AT+VERSION?"));
 	delay(1000);
-	if (Serial.available() > 0)
-	{
+	if (Serial.available() > 0) {
 		ReceveMode();
 		return Serial.readString();
 	}
