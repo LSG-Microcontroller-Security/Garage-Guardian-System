@@ -98,6 +98,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "_library", "_library", "{02
 	ProjectSection(SolutionItems) = preProject
 		..\..\MicroControllerTeamProject\libraries\LSG_ActivityManager\ActivityManager.cpp = ..\..\MicroControllerTeamProject\libraries\LSG_ActivityManager\ActivityManager.cpp
 		..\..\MicroControllerTeamProject\libraries\LSG_ActivityManager\ActivityManager.h = ..\..\MicroControllerTeamProject\libraries\LSG_ActivityManager\ActivityManager.h
+		..\..\MicroControllerTeamProject\libraries\MF_AvrMicroRepository\src\mf_repository_AvrMicroRepository.cpp = ..\..\MicroControllerTeamProject\libraries\MF_AvrMicroRepository\src\mf_repository_AvrMicroRepository.cpp
+		..\..\MicroControllerTeamProject\libraries\MF_AvrMicroRepository\src\mf_repository_AvrMicroRepository.h = ..\..\MicroControllerTeamProject\libraries\MF_AvrMicroRepository\src\mf_repository_AvrMicroRepository.h
+		..\..\MicroControllerTeamProject\libraries\MF_BlueToothRepository\src\mf_repository_BlueToothRepository.cpp = ..\..\MicroControllerTeamProject\libraries\MF_BlueToothRepository\src\mf_repository_BlueToothRepository.cpp
+		..\..\MicroControllerTeamProject\libraries\MF_BlueToothRepository\src\mf_repository_BlueToothRepository.h = ..\..\MicroControllerTeamProject\libraries\MF_BlueToothRepository\src\mf_repository_BlueToothRepository.h
 	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Garage-Guardian-System", "Garage-Guardian-System\Garage-Guardian-System.vcxproj", "{CD4F9EC4-EEF4-4FB7-A297-1EF300D7DA92}"
