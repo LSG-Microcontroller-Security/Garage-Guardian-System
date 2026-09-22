@@ -52,7 +52,6 @@ extern int __brkval;
 #include <BlueToothCommandsUtil.h>
 #include <LSGEEpromRW.h>
 #include <EEPROM.h>
-#include <StringFunctions.h>
 #include <ActivityManager.h>
 #include <TimeLib.h>
 #include <SoftwareSerial.h>
