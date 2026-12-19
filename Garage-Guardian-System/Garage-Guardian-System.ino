@@ -55,6 +55,7 @@ extern int __brkval;
 #include <ActivityManager.h>
 #include <TimeLib.h>
 #include <SoftwareSerial.h>
+#include <util/atomic.h>
 char version[15] = "-G02 2.20-alfa";
 ActivityManager* _delayForTemperature = new ActivityManager(2 * 60);
 ActivityManager* _delayForVoltage = new ActivityManager(5 * 60);
@@ -92,7 +93,22 @@ uint8_t _isPIRSensorActivated = 0;
 
 bool _isBlueLedDisable = false;
 
-bool _isOnMotionDetect = false;
+// GGS-1: ISR captures D3 transitions; alarm delivery stays in loop().
+const unsigned long kTiltMinGapMs = 200UL;
+const unsigned long kTiltMaxGapMs = 1000UL;
+const unsigned long kTiltMinSpanMs = 2000UL;
+const unsigned long kTiltWindowMs = 3000UL;
+const uint8_t kTiltMinEdges = 5;
+const unsigned long kDoorOpenConfirmMs = 2000UL;
+
+volatile bool _isOnMotionDetect = false; // Qualified vibration, not a raw edge.
+volatile bool externalMotionCaptureEnabled = false;
+volatile bool doorContactLow = false;
+volatile bool doorOpenNotified = false;
+volatile unsigned long doorLowSince = 0;
+volatile uint8_t tiltEdgeCount = 0;
+volatile unsigned long tiltFirstEdge = 0;
+volatile unsigned long tiltLastEdge = 0;
 
 bool _isAlarmOn = true;
 
@@ -338,6 +354,7 @@ void loop() {
 	// disable data require.
 	// On start to configure bluetooth parameters      ----- STOP CODE FOR BLUETOOTH CONFIGURATION
 	if (millis() < _timeForSetBTConfiguration) {
+		setExternalMotionCapture(false);
 		blueToothConfigurationSystem();
 		return;
 	}
@@ -355,6 +372,7 @@ void loop() {
 	}
 	// resetTimeAlarm();
 
+	setExternalMotionCapture(_isAlarmOn && _isExternalInterruptOn);
 	isMyPhoneDetected();
 
 	isExternalInterruptMotionDetect();
@@ -428,12 +446,57 @@ void inizializePins() {
 }
 
 void inizializeInterrupts() {
-	attachInterrupt(1, motionTiltExternalInterrupt, RISING);
+	// Track both edges for uninterrupted LOW, but count only RISING for tilt.
+	attachInterrupt(digitalPinToInterrupt(interruptExternalMotionPin), motionTiltExternalInterrupt, CHANGE);
+}
+
+void setExternalMotionCapture(bool enabled) {
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+		if (enabled != externalMotionCaptureEnabled) {
+			_isOnMotionDetect = false;
+			tiltEdgeCount = 0;
+			doorOpenNotified = false;
+			doorContactLow = enabled && digitalRead(interruptExternalMotionPin) == LOW;
+			doorLowSince = millis();
+			externalMotionCaptureEnabled = enabled;
+		}
+	}
 }
 
 void motionTiltExternalInterrupt() {
-	if (_isExternalInterruptOn /*&& !_isPIRSensorActivated*/) {
+	if (!externalMotionCaptureEnabled) {
+		return;
+	}
+
+	const unsigned long now = millis();
+	const bool low = digitalRead(interruptExternalMotionPin) == LOW;
+	if (low == doorContactLow) {
+		return;
+	}
+	doorContactLow = low;
+	if (low) {
+		doorLowSince = now;
+		return;
+	}
+
+	// HIGH is a closure. Rearm the sustained-opening alarm and evaluate tilt.
+	doorOpenNotified = false;
+	const unsigned long gap = now - tiltLastEdge;
+	const unsigned long span = now - tiltFirstEdge;
+	if (tiltEdgeCount == 0 || gap > kTiltMaxGapMs || span > kTiltWindowMs) {
+		tiltFirstEdge = now;
+		tiltLastEdge = now;
+		tiltEdgeCount = 1;
+		return;
+	}
+	if (gap < kTiltMinGapMs) {
+		return;
+	}
+	tiltLastEdge = now;
+	++tiltEdgeCount;
+	if (tiltEdgeCount >= kTiltMinEdges && span >= kTiltMinSpanMs) {
 		_isOnMotionDetect = true;
+		tiltEdgeCount = 0;
 	}
 }
 unsigned long delayTimeForPhoneDeviceDetected = 0;
@@ -475,27 +538,39 @@ bool isMyPhoneDetected() {
 
 
 void isExternalInterruptMotionDetect() {
-	if ((_isOnMotionDetect && _isAlarmOn) || (_isAlarmOn && _isExternalInterruptOn && !digitalRead(interruptExternalMotionPin))) //&& !isOnConfiguration)									 /*if(true)*/
-	{
-		detachInterrupt(1);
-#ifdef _DEBUG
-		Serial.println(F("motion detect"));
-#endif
-		_whatIsHappened = F("M");
+	if (!_isAlarmOn || !_isExternalInterruptOn) {
+		setExternalMotionCapture(false);
+		return;
+	}
 
-		String message = F("M01N");
-
-		if (!_isPhoneDeviceDetected) {
-			blinkLed();
-			sendMessageToComunicatorDevice(message);
-		}
+	bool vibration;
+	bool doorOpen;
+	bool notify;
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+		const unsigned long now = millis();
+		vibration = _isOnMotionDetect;
 		_isOnMotionDetect = false;
-		//}
-		EIFR |= 1 << INTF1; // clear external interrupt 1
-		// EIFR |= 1 << INTF0; //clear external interrupt 0
-		sei();
-		attachInterrupt(1, motionTiltExternalInterrupt, RISING);
+		// Check the pin too: a pending closure interrupt must not trigger an alarm.
+		const bool stillLow = doorContactLow && digitalRead(interruptExternalMotionPin) == LOW;
+		doorOpen = stillLow && !doorOpenNotified && now - doorLowSince >= kDoorOpenConfirmMs;
+		notify = (vibration || doorOpen) && !_isPhoneDeviceDetected &&
+			now >= delayTimeForPhoneDeviceDetected;
+		if (notify && stillLow) {
+			// A vibration alert during an open contact also counts as its one alert.
+			doorOpenNotified = true;
+		}
+	}
+	if (!vibration && !doorOpen) {
+		return;
+	}
 
+#ifdef _DEBUG
+	Serial.println(F("motion detect"));
+#endif
+	_whatIsHappened = F("M");
+	if (notify) {
+		blinkLed();
+		sendMessageToComunicatorDevice(F("M01N"));
 	}
 }
 
