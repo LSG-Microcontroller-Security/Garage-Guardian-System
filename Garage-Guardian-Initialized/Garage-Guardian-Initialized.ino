@@ -7,6 +7,8 @@ constexpr bool INITIALIZE_EEPROM = false;
 
 // Same addresses and text format as Garage-Guardian-System.ino on develop.
 constexpr char TEMPERATURE_MAX[] = "60";
+constexpr int TEMPERATURE_OFFSET_ADDRESS = 140; // GGS-2: 140..144, same as the firmware.
+constexpr char TEMPERATURE_OFFSET[] = "324";
 constexpr char PIR_ENABLED[] = "0";
 constexpr char FIND_PHONE_MODE[] = "0";   // 0 leaves automatic phone opening disabled.
 constexpr char FIND_PHONE_ATTEMPTS[] = "1";
@@ -50,12 +52,28 @@ void setup() {
   updateText(96, 2, EXTERNAL_INTERRUPT_ENABLED);
   updateText(98, 12, SECOND_DEVICE_ADDRESS); // The next field starts at 110.
   updateText(110, 15, SECOND_DEVICE_NAME);
+  unsigned int offset = 0;
+  bool validOffset = true;
+  for (const char* digit = TEMPERATURE_OFFSET; *digit; ++digit) {
+    if (*digit < '0' || *digit > '9') {
+      validOffset = false;
+      break;
+    }
+    offset = offset * 10U + (*digit - '0');
+    if (offset > 1023U) {
+      validOffset = false;
+      break;
+    }
+  }
+  if (validOffset && offset > 0) {
+    updateText(TEMPERATURE_OFFSET_ADDRESS, 5, TEMPERATURE_OFFSET);
+  } else {
+    Serial.println(F("Skipped invalid temperature offset (expected 1..1023)."));
+  }
 
-  // Offset starts at 92, but the next field starts at 94. A normal
-  // three-digit calibration plus terminator cannot fit there.
   // The primary Bluetooth identity is hard-coded by the current firmware.
-  // Leave both these settings and all other EEPROM cells untouched.
-  Serial.println(F("Temperature offset unchanged; this is not a full factory setup."));
+  // Leave it and all other EEPROM cells untouched.
+  Serial.println(F("EEPROM parameter update complete."));
 }
 
 void loop() {
