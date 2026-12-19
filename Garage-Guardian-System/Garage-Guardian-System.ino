@@ -78,7 +78,9 @@ const byte _addressStartBTSleepIsON = 50;
 
 const byte _addressStartFindMode = 65;
 
-const byte _addressOffSetTemperature = 92;
+// GGS-2: the old offset at 92 overlapped the delay at 94.
+const byte _addressOffSetTemperature = 140;
+const unsigned int DEFAULT_TEMPERATURE_OFFSET = 324;
 
 const byte _addressDelayFindMe = 94;
 
@@ -108,7 +110,7 @@ uint8_t _tempMax = 0;
 
 uint8_t _delayFindMe = 1;
 
-unsigned int _offSetTempValue = 324.13;
+unsigned int _offSetTempValue = DEFAULT_TEMPERATURE_OFFSET;
 
 // String _signalStrength;
 
@@ -377,6 +379,34 @@ String getSerialMessageFromExternalDevice() {
 	return recevedMessage;
 }
 
+// The value is an ADC offset, stored as a zero-terminated decimal string.
+bool parseTemperatureOffset(const char* text, unsigned int& result) {
+	if (*text == '\0') return false;
+	unsigned int value = 0;
+	for (; *text != '\0'; ++text) {
+		if (*text < '0' || *text > '9') return false;
+		value = value * 10U + (*text - '0');
+		if (value > 1023U) return false;
+	}
+	if (value == 0) return false;
+	result = value;
+	return true;
+}
+
+// Check the whole slot before writing any byte, including the terminator.
+bool updateConfigurationText(int address, size_t capacity, const String& value) {
+	const size_t length = value.length();
+	if (address < 0 || length >= capacity ||
+		static_cast<size_t>(address) + capacity > static_cast<size_t>(EEPROM.length())) {
+		return false;
+	}
+	for (size_t j = 0; j < length; ++j) {
+		EEPROM.update(address + j, static_cast<uint8_t>(value[j]));
+	}
+	EEPROM.update(address + length, 0);
+	return true;
+}
+
 void initilizeEEPromData() {
 	LSG_EEpromRW* eepromRW = new LSG_EEpromRW();
 
@@ -407,8 +437,19 @@ void initilizeEEPromData() {
 	eepromRW->eeprom_read_string(_addressStartDeviceName2, _bufDeviceName2, BUFSIZEDEVICENAME);
 	_deviceName2 = String(_bufDeviceName2);
 
-	eepromRW->eeprom_read_string(_addressOffSetTemperature, _bufOffSetTemperature, BUFSIZEOFFSETTEMPERATURE);
-	_offSetTempValue = atoi(_bufOffSetTemperature);
+	// Reject an erased or unterminated slot; don't import the overlapping legacy field.
+	bool offsetTerminated = false;
+	for (size_t j = 0; j < sizeof(_bufOffSetTemperature); ++j) {
+		_bufOffSetTemperature[j] = static_cast<char>(EEPROM.read(_addressOffSetTemperature + j));
+		if (_bufOffSetTemperature[j] == '\0') {
+			offsetTerminated = true;
+			break;
+		}
+	}
+	_offSetTempValue = DEFAULT_TEMPERATURE_OFFSET;
+	if (offsetTerminated) {
+		parseTemperatureOffset(_bufOffSetTemperature, _offSetTempValue);
+	}
 
 	eepromRW->eeprom_read_string(_addressDelayFindMe, _bufDelayFindMe, BUFSIZEDELAYFINDME);
 	_delayFindMe = atoi(_bufDelayFindMe);
@@ -669,12 +710,10 @@ void loadConfigurationMenu() {
 }
 
 void blueToothConfigurationSystem() {
-	LSG_EEpromRW* eepromRW = new LSG_EEpromRW();
 	String _bluetoothData = "";
 	if (btSerial.available()) {
 		char bluetoothBuffer[64] = {};
 		if (btSerial.readString(bluetoothBuffer, sizeof(bluetoothBuffer)) == 0) {
-			delete (eepromRW);
 			return;
 		}
 		_bluetoothData = bluetoothBuffer;
@@ -748,25 +787,21 @@ void blueToothConfigurationSystem() {
 
 		if (_bluetoothData.indexOf(F("D094")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				/*const int BUFSIZEDBPHONEON = 2;
-				char _bufDbPhoneON[BUFSIZEDBPHONEON];*/
-
-				splitString.toCharArray(_bufDelayFindMe, BUFSIZEDEVICEADDRESS);
-				eepromRW->eeprom_write_string(_addressDelayFindMe, _bufDelayFindMe);
-				_delayFindMe = atoi(&_bufDelayFindMe[0]);
+			if (splitString.length() == 1 && isDigit(splitString[0]) &&
+				updateConfigurationText(_addressDelayFindMe, sizeof(_bufDelayFindMe), splitString)) {
+				_delayFindMe = splitString[0] - '0';
 			}
 			loadConfigurationMenu();
 		}
 
 		if (_bluetoothData.indexOf(F("D095")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				splitString.toCharArray(_bufOffSetTemperature, BUFSIZEOFFSETTEMPERATURE);
-				eepromRW->eeprom_write_string(_addressOffSetTemperature, _bufOffSetTemperature);
-				_offSetTempValue = atoi(&_bufOffSetTemperature[0]);
+			unsigned int offset;
+			if (splitString.length() < sizeof(_bufOffSetTemperature) &&
+				parseTemperatureOffset(splitString.c_str(), offset) &&
+				updateConfigurationText(_addressOffSetTemperature, sizeof(_bufOffSetTemperature), splitString)) {
+				_offSetTempValue = offset;
 			}
-
 			loadConfigurationMenu();
 		}
 
@@ -833,37 +868,26 @@ void blueToothConfigurationSystem() {
 
 		if (_bluetoothData.indexOf(F("D004")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				/*const int BUFSIZETEMPERATUREVALUE = 3;
-				char _bufTemperatureValue[BUFSIZETEMPERATUREVALUE];*/
-
-				splitString.toCharArray(_bufTemperatureMax, BUFSIZETEMPERATUREMAX);
-				eepromRW->eeprom_write_string(16, _bufTemperatureMax);
-				_tempMax = atoi(_bufTemperatureMax);
+			if (isValidNumber(splitString) &&
+				updateConfigurationText(_addressStartBufTemperatureMax, sizeof(_bufTemperatureMax), splitString)) {
+				_tempMax = atoi(splitString.c_str());
 			}
 			loadConfigurationMenu();
 		}
 
 		if (_bluetoothData.indexOf(F("D005")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				/*	const int BUFSIZEPIRSENSORISON = 2;
-					char _bufPirSensorIsON[BUFSIZEPIRSENSORISON];*/
-				splitString.toCharArray(_bufPirSensorIsON, BUFSIZEPIRSENSORISON);
-				eepromRW->eeprom_write_string(19, _bufPirSensorIsON);
-				_isPIRSensorActivated = atoi(&_bufPirSensorIsON[0]);
+			if ((splitString == "0" || splitString == "1") &&
+				updateConfigurationText(_addressStartBufPirSensorIsON, sizeof(_bufPirSensorIsON), splitString)) {
+				_isPIRSensorActivated = atoi(splitString.c_str());
 			}
 			loadConfigurationMenu();
 		}
 
 		if (_bluetoothData.indexOf(F("D010")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				/*const int BUFSIZEDEVICEADDRESS = 13;
-				char _bufDeviceAddress[BUFSIZEDEVICEADDRESS];*/
-
-				splitString.toCharArray(_bufDeviceAddress, BUFSIZEDEVICEADDRESS);
-				eepromRW->eeprom_write_string(_addressStartDeviceAddress, _bufDeviceAddress);
+			if (isValidNumber(splitString) &&
+				updateConfigurationText(_addressStartDeviceAddress, _addressStartDeviceName - _addressStartDeviceAddress, splitString)) {
 				_deviceAddress = splitString;
 			}
 			loadConfigurationMenu();
@@ -871,12 +895,8 @@ void blueToothConfigurationSystem() {
 
 		if (_bluetoothData.indexOf(F("D011")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				/*const int BUFSIZEDEVICENAME = 15;
-				char _bufDeviceName[BUFSIZEDEVICENAME];*/
-
-				splitString.toCharArray(_bufDeviceName, BUFSIZEDEVICENAME);
-				eepromRW->eeprom_write_string(_addressStartDeviceName, _bufDeviceName);
+			if (isValidNumber(splitString) &&
+				updateConfigurationText(_addressStartDeviceName, sizeof(_bufDeviceName), splitString)) {
 				_deviceName = splitString;
 			}
 			loadConfigurationMenu();
@@ -884,9 +904,8 @@ void blueToothConfigurationSystem() {
 
 		if (_bluetoothData.indexOf(F("D015")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				splitString.toCharArray(_bufDeviceAddress2, BUFSIZEDEVICEADDRESS);
-				eepromRW->eeprom_write_string(_addressStartDeviceAddress2, _bufDeviceAddress2);
+			if (isValidNumber(splitString) &&
+				updateConfigurationText(_addressStartDeviceAddress2, _addressStartDeviceName2 - _addressStartDeviceAddress2, splitString)) {
 				_deviceAddress2 = splitString;
 			}
 			loadConfigurationMenu();
@@ -894,9 +913,8 @@ void blueToothConfigurationSystem() {
 
 		if (_bluetoothData.indexOf(F("D016")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				splitString.toCharArray(_bufDeviceName2, BUFSIZEDEVICENAME);
-				eepromRW->eeprom_write_string(_addressStartDeviceName2, _bufDeviceName2);
+			if (isValidNumber(splitString) &&
+				updateConfigurationText(_addressStartDeviceName2, sizeof(_bufDeviceName2), splitString)) {
 				_deviceName2 = splitString;
 			}
 			loadConfigurationMenu();
@@ -904,13 +922,9 @@ void blueToothConfigurationSystem() {
 
 		if (_bluetoothData.indexOf(F("D012")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				/*const int BUFSIZEFINDOUTPHONESON = 2;
-				char _bufFindOutPhonesON[BUFSIZEFINDOUTPHONESON];*/
-
-				splitString.toCharArray(_bufFindOutPhonesON, BUFSIZEFINDOUTPHONESON);
-				eepromRW->eeprom_write_string(_addressStartFindOutPhonesON, _bufFindOutPhonesON);
-				_findOutPhonesMode = atoi(&_bufFindOutPhonesON[0]);
+			if ((splitString == "0" || splitString == "1" || splitString == "2") &&
+				updateConfigurationText(_addressStartFindOutPhonesON, sizeof(_bufFindOutPhonesON), splitString)) {
+				_findOutPhonesMode = atoi(splitString.c_str());
 				if (_findOutPhonesMode != 0) {
 					_isBTSleepON = 0;
 					if (_findOutPhonesMode == 2) {
@@ -932,10 +946,9 @@ void blueToothConfigurationSystem() {
 
 		if (_bluetoothData.indexOf(F("D013")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString)) {
-				splitString.toCharArray(_bufExternalInterruptIsON, BUFSIZEEXTERNALINTERRUPTISON);
-				eepromRW->eeprom_write_string(_addressExternalInterruptIsOn, _bufExternalInterruptIsON);
-				_isExternalInterruptOn = atoi(&_bufExternalInterruptIsON[0]);
+			if ((splitString == "0" || splitString == "1") &&
+				updateConfigurationText(_addressExternalInterruptIsOn, sizeof(_bufExternalInterruptIsON), splitString)) {
+				_isExternalInterruptOn = atoi(splitString.c_str());
 			}
 			loadConfigurationMenu();
 		}
@@ -1028,7 +1041,6 @@ void blueToothConfigurationSystem() {
 
 		delay(100);
 	}
-	delete (eepromRW);
 }
 
 boolean isValidNumber(String str) {
