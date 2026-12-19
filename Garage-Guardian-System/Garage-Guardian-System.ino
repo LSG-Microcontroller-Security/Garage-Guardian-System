@@ -80,6 +80,9 @@ const byte _addressStartFindMode = 65;
 
 // GGS-2: the old offset at 92 overlapped the delay at 94.
 const byte _addressOffSetTemperature = 140;
+const byte BluetoothVersionAddress = 136;
+const uint8_t DefaultBluetoothVersion = 2;
+uint8_t bluetoothModuleVersion = DefaultBluetoothVersion;
 const unsigned int DEFAULT_TEMPERATURE_OFFSET = 324;
 
 const byte _addressDelayFindMe = 94;
@@ -348,8 +351,11 @@ void loop() {
 	_isAlarmOn = true;
 	if (_findOutPhonesMode == 1 && _isMasterMode == false) {
 		//Serial.println(F("endBT"));
-		btSerial.set_to_master_mode_v2();
-		//btSerial.set_to_master_mode_v3();
+		if (bluetoothModuleVersion == 3) {
+			btSerial.set_to_master_mode_v3();
+		} else {
+			btSerial.set_to_master_mode_v2();
+		}
 		_isMasterMode = true;
 		buzzerFunction(buzzerPin, 1000, 500);
 		buzzerFunction(buzzerPin, 1200, 500);
@@ -456,6 +462,9 @@ void initilizeEEPromData() {
 
 	eepromRW->eeprom_read_string(_addressExternalInterruptIsOn, _bufExternalInterruptIsON, BUFSIZEEXTERNALINTERRUPTISON);
 	_isExternalInterruptOn = atoi(&_bufExternalInterruptIsON[0]);
+
+	// V2 matches the original Garage behavior and is the fallback on erased EEPROM.
+	bluetoothModuleVersion = EEPROM.read(BluetoothVersionAddress) == 3 ? 3 : DefaultBluetoothVersion;
 
 	delete (eepromRW);
 }
