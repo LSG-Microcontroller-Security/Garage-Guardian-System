@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "arduinoLibraryManager": [],
+  "gitRepositories": [
+    {
+      "url": "https://github.com/MicroControllerTeamProject/libraries",
+      "ref": "b04a4f61eeca5d38e0a8db425e3dc4f2a9149b78",
+      "layout": "collection",
+      "subdirectory": ""
+    }
+  ],
+  "projectLibraryPaths": []
+}
