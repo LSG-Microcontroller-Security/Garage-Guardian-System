@@ -55,6 +55,7 @@ extern int __brkval;
 #include <ActivityManager.h>
 #include <TimeLib.h>
 #include <SoftwareSerial.h>
+#include "GitVersion.h"
 char version[15] = "-G02 2.20-alfa";
 ActivityManager* _delayForTemperature = new ActivityManager(2 * 60);
 ActivityManager* _delayForVoltage = new ActivityManager(5 * 60);
@@ -245,6 +246,19 @@ void bluetoothPrintln(const char* message) {
 //#define _HARDWARE_CODE
 
 void setup() {
+	// Serial is shared with the Bluetooth module: keep it off during startup diagnostics.
+	btSerial.turnOffBlueTooth();
+	Serial.begin(9600);
+	Serial.print(F("Firmware Git: "));
+	Serial.println(F(GIT_VERSION));
+	Serial.print(F("Libraries Git: "));
+	if (GIT_LIBRARIES_VERSION[0] != '\0') {
+		Serial.println(F(GIT_LIBRARIES_VERSION));
+	} else {
+		Serial.println(F("UNBUILT"));
+	}
+	Serial.flush();
+
 	softwareSerial.begin(9600);
 
 	inizializePins();
