@@ -141,15 +141,6 @@ bool _isPhoneDeviceDetected = false;
 
 bool isBuzzerDisable = false;
 
-// const int BUFSIZEPHONENUMBER = 11;
-////char _bufPhoneNumber[BUFSIZEPHONENUMBER];
-//
-// const int BUFSIZEPHONENUMBERALTERANATIVE = 11;
-////char _bufPhoneNumberAlternative[BUFSIZEPHONENUMBERALTERANATIVE];
-
-// const int BUFSIZEPRECISION = 2;
-// char _bufPrecisionNumber[BUFSIZEPRECISION];
-//
 const int BUFSIZETEMPERATUREISON = 2;
 
 char _bufTemperatureIsOn[BUFSIZETEMPERATUREISON];
@@ -215,9 +206,7 @@ static const byte _pin_txSIM900 = 8;
 SoftwareSerial softwareSerial(softwareSerialExternalDevicesRxPort, softwareSerialExternalDevicesTxPort);
 
 bool _isTimeInitialize = false;
-
 byte _doorState = 0;
-
 HardwareSerialAdapter bluetoothSerialAdapter(Serial);
 AvrMicroRepository bluetoothAvrRepository(
 	bluetoothSerialAdapter,
@@ -237,11 +226,6 @@ void bluetoothPrintln(const String& message) {
 void bluetoothPrintln(const char* message) {
 	btSerial.println(message);
 }
-
-
-//using in arduino ide enviroment
-//#define _DEBUG 
-//#define _HARDWARE_CODE
 
 void setup() {
 	// Serial is shared with the Bluetooth module: keep it off during startup diagnostics.
