@@ -57,7 +57,6 @@ extern int __brkval;
 #include <SoftwareSerial.h>
 #include <util/atomic.h>
 #include "GitVersion.h"
-char version[15] = "-G02 2.20-alfa";
 ActivityManager* _delayForTemperature = new ActivityManager(2 * 60);
 ActivityManager* _delayForVoltage = new ActivityManager(5 * 60);
 //ActivityManager* _delayForFindPhone = new ActivityManager(30);
@@ -92,10 +91,6 @@ const byte _addressDelayFindMe = 94;
 
 const byte _addressExternalInterruptIsOn = 96;
 
-const byte _addressStartDeviceAddress2 = 98;
-
-const byte _addressStartDeviceName2 = 110;
-
 uint8_t _isPIRSensorActivated = 0;
 
 bool _isBlueLedDisable = false;
@@ -126,11 +121,7 @@ unsigned int _offSetTempValue = DEFAULT_TEMPERATURE_OFFSET;
 // String _signalStrength;
 String _deviceAddress = "";
 
-String _deviceAddress2 = "";
-
 String _deviceName = "";
-
-String _deviceName2 = "";
 
 float _voltageValue = 0;
 
@@ -179,13 +170,9 @@ const int BUFSIZEDEVICEADDRESS = 13;
 
 char _bufDeviceAddress[BUFSIZEDEVICEADDRESS];
 
-char _bufDeviceAddress2[BUFSIZEDEVICEADDRESS];
-
 const int BUFSIZEDEVICENAME = 15;
 
 char _bufDeviceName[BUFSIZEDEVICENAME];
-
-char _bufDeviceName2[BUFSIZEDEVICENAME];
 
 const int BUFSIZEOFFSETTEMPERATURE = 5;
 
@@ -459,12 +446,6 @@ void initilizeEEPromData() {
 	eepromRW->eeprom_read_string(_addressStartDeviceName, _bufDeviceName, BUFSIZEDEVICENAME);
 	_deviceName = "Redmi9A";//String(_bufDeviceName);
 
-	eepromRW->eeprom_read_string(_addressStartDeviceAddress2, _bufDeviceAddress2, BUFSIZEDEVICEADDRESS);
-	_deviceAddress2 = String(_bufDeviceAddress2);
-
-	eepromRW->eeprom_read_string(_addressStartDeviceName2, _bufDeviceName2, BUFSIZEDEVICENAME);
-	_deviceName2 = String(_bufDeviceName2);
-
 	// Reject an erased or unterminated slot; don't import the overlapping legacy field.
 	bool offsetTerminated = false;
 	for (size_t j = 0; j < sizeof(_bufOffSetTemperature); ++j) {
@@ -570,15 +551,6 @@ bool isMyPhoneDetected() {
 				delayTimeForPhoneDeviceDetected = millis() + (60000 * 5);
 				return true;
 			}
-			/*if (_findOutPhonesMode == 1)
-			{
-				_deviceAddress2.trim();
-				_deviceName2.trim();
-				if (_deviceAddress2.length() > 1 && _deviceName2.length() > 1) {
-					_isPhoneDeviceDetected = btSerial.is_device_detected(_deviceAddress2.c_str(), _deviceName2.c_str());
-					if (_isPhoneDeviceDetected) { break; };
-				}
-			}*/
 		}
 
 		/*	if (_isPhoneDeviceDetected)
@@ -702,7 +674,6 @@ void loadMainMenu() {
 	char result[30]; // array to hold the result.
 
 	strcpy(result, alarmStatus); // copy string one into the result.
-	strcat(result, version);	 // append string two to the result.
 
 	// ChipTemp* chipTemp = new ChipTemp();
 	int internalTemperature = getTemp(); // chipTemp->celsius();
@@ -777,11 +748,6 @@ void loadConfigurationMenu() {
 
 		// String(F("Name:")).toCharArray(commandString, 15);
 		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Name:" + _deviceName, BlueToothCommandsUtil::Data, F("011")));
-
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Addr2:" + _deviceAddress2, BlueToothCommandsUtil::Data, F("015")));
-
-		// String(F("Name:")).toCharArray(commandString, 15);
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Name2:" + _deviceName2, BlueToothCommandsUtil::Data, F("016")));
 
 		// String(F("FindTime.:")).toCharArray(commandString, 15);
 		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("FindLoop:" + String(_delayFindMe), BlueToothCommandsUtil::Data, F("094")));
@@ -986,24 +952,6 @@ void blueToothConfigurationSystem() {
 			if (isValidNumber(splitString) &&
 				updateConfigurationText(_addressStartDeviceName, sizeof(_bufDeviceName), splitString)) {
 				_deviceName = splitString;
-			}
-			loadConfigurationMenu();
-		}
-
-		if (_bluetoothData.indexOf(F("D015")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString) &&
-				updateConfigurationText(_addressStartDeviceAddress2, _addressStartDeviceName2 - _addressStartDeviceAddress2, splitString)) {
-				_deviceAddress2 = splitString;
-			}
-			loadConfigurationMenu();
-		}
-
-		if (_bluetoothData.indexOf(F("D016")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString) &&
-				updateConfigurationText(_addressStartDeviceName2, sizeof(_bufDeviceName2), splitString)) {
-				_deviceName2 = splitString;
 			}
 			loadConfigurationMenu();
 		}
