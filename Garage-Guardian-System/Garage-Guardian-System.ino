@@ -67,9 +67,11 @@ constexpr size_t kBluetoothFrameSize = 64;
 constexpr size_t kCommunicatorFrameSize = 64;
 char _oldPassword[kBluetoothFrameSize] = {};
 char _newPassword[kBluetoothFrameSize] = {};
-const byte _addressStartDeviceAddress = 21;
-
-const byte _addressStartDeviceName = 33;
+// Dedicated primary phone slots: the legacy address slot at 21 is too short.
+constexpr uint16_t kPrimaryPhoneAddressSlot = 152;
+constexpr uint16_t kPrimaryPhoneNameSlot = 168;
+constexpr size_t kPrimaryPhoneAddressCapacity = kPrimaryPhoneNameSlot - kPrimaryPhoneAddressSlot;
+constexpr size_t kPrimaryPhoneNameCapacity = 15;
 
 const byte _addressStartFindOutPhonesON = 48;
 
@@ -109,9 +111,9 @@ uint8_t _isExternalInterruptOn = 0;
 uint8_t _findOutPhonesMode = 0;
 uint8_t _delayFindMe = 1;
 // String _signalStrength;
-char _deviceAddress[16] = {};
+char _deviceAddress[kPrimaryPhoneAddressCapacity] = {};
 
-char _deviceName[15] = {};
+char _deviceName[kPrimaryPhoneNameCapacity] = {};
 
 float _voltageValue = 0;
 
@@ -132,14 +134,6 @@ bool isBuzzerDisable = false;
 const int BUFSIZEFINDOUTPHONESON = 2;
 
 char _bufFindOutPhonesON[BUFSIZEFINDOUTPHONESON];
-
-const int BUFSIZEDEVICEADDRESS = 13;
-
-char _bufDeviceAddress[BUFSIZEDEVICEADDRESS];
-
-const int BUFSIZEDEVICENAME = 15;
-
-char _bufDeviceName[BUFSIZEDEVICENAME];
 
 const int BUFSIZEDELAYFINDME = 2;
 
@@ -393,6 +387,43 @@ bool updateConfigurationText(int address, size_t capacity, const char* value) {
 	return true;
 }
 
+bool readPhoneText(int address, char* destination, size_t capacity) {
+	for (size_t i = 0; i < capacity; ++i) {
+		const uint8_t c = EEPROM.read(address + i);
+		if (c == 0) {
+			destination[i] = '\0';
+			return i != 0;
+		}
+		if (c < 32 || c == 127 || c == 255) return false;
+		destination[i] = static_cast<char>(c);
+	}
+	return false;
+}
+
+// The Bluetooth module expects three comma-separated hexadecimal fields.
+bool validPhoneAddress(const char* text) {
+	const uint8_t width[] = {4, 2, 6};
+	for (uint8_t group = 0; group < 3; ++group) {
+		uint8_t digits = 0;
+		while (isxdigit(static_cast<unsigned char>(*text))) {
+			++text;
+			if (++digits > width[group]) return false;
+		}
+		if (!digits) return false;
+		if (group < 2 && *text++ != ',') return false;
+	}
+	return *text == '\0';
+}
+
+bool validPhoneName(const char* text) {
+	if (*text == '\0') return false;
+	for (; *text; ++text) {
+		const uint8_t c = static_cast<uint8_t>(*text);
+		if (c < 32 || c == 127 || c == 255) return false;
+	}
+	return true;
+}
+
 void initilizeEEPromData() {
 	LSG_EEpromRW* eepromRW = new LSG_EEpromRW();
 
@@ -405,11 +436,14 @@ void initilizeEEPromData() {
 	eepromRW->eeprom_read_string(_addressStartFindOutPhonesON, _bufFindOutPhonesON, BUFSIZEFINDOUTPHONESON);
 	_findOutPhonesMode = atoi(&_bufFindOutPhonesON[0]);
 
-	eepromRW->eeprom_read_string(_addressStartDeviceAddress, _bufDeviceAddress, BUFSIZEDEVICEADDRESS);
-	strcpy_P(_deviceAddress, PSTR("1887,40,d33d50"));
-
-	eepromRW->eeprom_read_string(_addressStartDeviceName, _bufDeviceName, BUFSIZEDEVICENAME);
-	strcpy_P(_deviceName, PSTR("Redmi9A"));
+	if (!readPhoneText(kPrimaryPhoneAddressSlot, _deviceAddress, sizeof(_deviceAddress)) ||
+		!validPhoneAddress(_deviceAddress)) {
+		strcpy_P(_deviceAddress, PSTR("1887,40,d33d50"));
+	}
+	if (!readPhoneText(kPrimaryPhoneNameSlot, _deviceName, sizeof(_deviceName)) ||
+		!validPhoneName(_deviceName)) {
+		strcpy_P(_deviceName, PSTR("Redmi9A"));
+	}
 
 	eepromRW->eeprom_read_string(_addressDelayFindMe, _bufDelayFindMe, BUFSIZEDELAYFINDME);
 	_delayFindMe = atoi(_bufDelayFindMe);
@@ -808,16 +842,16 @@ void blueToothConfigurationSystem() {
 		//}
 
 		if (strstr_P(bluetoothBuffer, PSTR("D010")) != nullptr) {
-			if (isValidNumber(field) &&
-				updateConfigurationText(_addressStartDeviceAddress, _addressStartDeviceName - _addressStartDeviceAddress, field)) {
+			if (validPhoneAddress(field) &&
+				updateConfigurationText(kPrimaryPhoneAddressSlot, sizeof(_deviceAddress), field)) {
 				strcpy(_deviceAddress, field);
 			}
 			loadConfigurationMenu();
 		}
 
 		if (strstr_P(bluetoothBuffer, PSTR("D011")) != nullptr) {
-			if (isValidNumber(field) &&
-				updateConfigurationText(_addressStartDeviceName, sizeof(_bufDeviceName), field)) {
+			if (validPhoneName(field) &&
+				updateConfigurationText(kPrimaryPhoneNameSlot, sizeof(_deviceName), field)) {
 				strcpy(_deviceName, field);
 			}
 			loadConfigurationMenu();
@@ -939,13 +973,6 @@ void blueToothConfigurationSystem() {
 	}
 }
 
-boolean isValidNumber(const char* text) {
-	for (; *text; ++text) {
-		if (isDigit(*text))
-			return true;
-	}
-	return false;
-}
 
 unsigned long deltaTimeForOpenTheDoor = 0;
 

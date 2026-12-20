@@ -18,10 +18,15 @@ constexpr char FIND_PHONE_MODE[] = "0";   // 0 leaves automatic phone opening di
 constexpr char FIND_PHONE_ATTEMPTS[] = "1";
 constexpr char EXTERNAL_INTERRUPT_ENABLED[] = "1";
 
-// nullptr leaves the existing value unchanged. Set these only if needed.
-// The address slot accepts at most 11 characters, plus the terminating zero.
-const char* const SECOND_DEVICE_ADDRESS = nullptr;
-const char* const SECOND_DEVICE_NAME = nullptr;
+// Keep these in sync with the dedicated slots in Garage-Guardian-System.ino.
+constexpr uint16_t kPrimaryPhoneAddressSlot = 152;
+constexpr uint16_t kPrimaryPhoneNameSlot = 168;
+constexpr size_t kPrimaryPhoneAddressCapacity = kPrimaryPhoneNameSlot - kPrimaryPhoneAddressSlot;
+constexpr size_t kPrimaryPhoneNameCapacity = 15;
+constexpr char PRIMARY_PHONE_ADDRESS[] = "1887,40,d33d50";
+constexpr char PRIMARY_PHONE_NAME[] = "Redmi9A";
+static_assert(sizeof(PRIMARY_PHONE_ADDRESS) <= kPrimaryPhoneAddressCapacity, "Phone address does not fit");
+static_assert(sizeof(PRIMARY_PHONE_NAME) <= kPrimaryPhoneNameCapacity, "Phone name does not fit");
 
 void updateText(int address, size_t capacity, const char* value) {
   if (value == nullptr) {
@@ -44,40 +49,65 @@ void initializeConfiguration() {
   updateText(48, 2, FIND_PHONE_MODE);
   updateText(94, 2, FIND_PHONE_ATTEMPTS);
   updateText(96, 2, EXTERNAL_INTERRUPT_ENABLED);
-  updateText(98, 12, SECOND_DEVICE_ADDRESS); // The next field starts at 110.
-  updateText(110, 15, SECOND_DEVICE_NAME);
-  // The primary Bluetooth identity is hard-coded by the current firmware.
-  // Leave it and all other EEPROM cells untouched.
+  updateText(kPrimaryPhoneAddressSlot, kPrimaryPhoneAddressCapacity, PRIMARY_PHONE_ADDRESS);
+  updateText(kPrimaryPhoneNameSlot, kPrimaryPhoneNameCapacity, PRIMARY_PHONE_NAME);
+  // No full reset: legacy slots and the communicating module are untouched.
   EEPROM.update(BLUETOOTH_VERSION_ADDRESS, BLUETOOTH_MODULE_VERSION);
   Serial.println(F("EEPROM parameter update complete."));
 }
 
-// Same AT query sequence and pin/baud settings as Portable-Alarm-Initialized.
-void printBluetoothVersion() {
+// Read-only AT diagnostics, following the Portable Alarm initializer.
+void printBluetoothSetting(BlueToothRepository& bluetooth, AvrMicroRepository& repository,
+    const __FlashStringHelper* label, const char* command) {
+  char response[64] = {};
+  Serial.flush();
+  repository.clearBuffer();
+  bluetooth.println(command);
+  const size_t received = bluetooth.readString(response, sizeof(response));
+  const char* value = response;
+  while (*value == ' ' || *value == '\r' || *value == '\n' || *value == '\t') ++value;
+
+  Serial.print(label);
+  Serial.print(F(": "));
+  if (received == 0 || *value == '\0') Serial.println(F("nessuna risposta"));
+  else Serial.println(value);
+}
+
+void printBluetoothCharacteristics() {
   static HardwareSerialAdapter serialAdapter(Serial);
   static AvrMicroRepository avrRepository(
       serialAdapter, mf::commons::commonsLayer::AnalogRefMode::DEFAULT_m, 5.0f);
   static BlueToothRepository bluetooth(avrRepository, 10, 6, 38400UL, 9600UL);
 
-  char response[64] = {};
   Serial.flush();
   bluetooth.set_to_program_mode();
   delay(100);
-  avrRepository.clearBuffer();
-  bluetooth.println("AT+VERSION?");
-  const size_t received = bluetooth.readString(response, sizeof(response));
-  response[sizeof(response) - 1] = '\0';
-  const char* version = response;
-  while (*version == ' ' || *version == '\r' || *version == '\n' || *version == '\t') {
-    ++version;
-  }
+  printBluetoothSetting(bluetooth, avrRepository, F("Stato Bluetooth"), "AT");
+  printBluetoothSetting(bluetooth, avrRepository, F("Versione modulo"), "AT+VERSION?");
+  printBluetoothSetting(bluetooth, avrRepository, F("Nome modulo"), "AT+NAME?");
+  printBluetoothSetting(bluetooth, avrRepository, F("Indirizzo modulo"), "AT+ADDR?");
+  printBluetoothSetting(bluetooth, avrRepository, F("Ruolo modulo"), "AT+ROLE?");
+  printBluetoothSetting(bluetooth, avrRepository, F("UART modulo"), "AT+UART?");
+  Serial.println(F("PIN del modulo: non letto"));
+}
 
-  Serial.print(F("Bluetooth AT+VERSION?: "));
-  if (received == 0 || *version == '\0') {
-    Serial.println(F("nessuna risposta"));
-  } else {
-    Serial.println(version);
+void printStoredPhoneSetting(const __FlashStringHelper* label, int address, size_t capacity) {
+  char value[kPrimaryPhoneAddressCapacity];
+  bool valid = false;
+  for (size_t i = 0; i < capacity; ++i) {
+    const uint8_t c = EEPROM.read(address + i);
+    if (c == 0) {
+      value[i] = '\0';
+      valid = i != 0;
+      break;
+    }
+    if (c < 32 || c == 127 || c == 255) break;
+    value[i] = static_cast<char>(c);
   }
+  Serial.print(label);
+  Serial.print(F(": "));
+  if (valid) Serial.println(value);
+  else Serial.println(F("non impostato in EEPROM"));
 }
 
 void setup() {
@@ -90,7 +120,11 @@ void setup() {
   }
   Serial.print(F("Profilo Bluetooth da EEPROM (default V2): V"));
   Serial.println(EEPROM.read(BLUETOOTH_VERSION_ADDRESS) == 3 ? 3 : 2);
-  printBluetoothVersion();
+  printStoredPhoneSetting(F("Indirizzo telefono primario (EEPROM)"),
+      kPrimaryPhoneAddressSlot, kPrimaryPhoneAddressCapacity);
+  printStoredPhoneSetting(F("Nome telefono primario (EEPROM)"),
+      kPrimaryPhoneNameSlot, kPrimaryPhoneNameCapacity);
+  printBluetoothCharacteristics();
 }
 
 void loop() {
