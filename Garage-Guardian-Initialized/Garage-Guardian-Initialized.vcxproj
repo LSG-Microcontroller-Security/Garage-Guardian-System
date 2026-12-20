@@ -45,6 +45,9 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\Garage-Guardian-Initialized;$(ProjectDir)..\..\..\..\Program Files (x86)\arduino-1.8.19\hardware\arduino\avr\cores\arduino;$(ProjectDir)..\..\..\..\Program Files (x86)\arduino-1.8.19\hardware\arduino\avr\variants\eightanaloginputs;$(ProjectDir)..\..\..\..\Program Files (x86)\arduino-1.8.19\hardware\arduino\avr\libraries\EEPROM\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_Commons\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_HardwareSerialAdapter\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_ISerial\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_AvrMicroRepository\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_BlueToothRepository\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_SerialUtils\src;$(ProjectDir)..\Garage-Guardian-Initialized;$(ProjectDir)..\..\..\..\Program Files (x86)\arduino-1.8.19\hardware\arduino\avr\cores\arduino;$(ProjectDir)..\..\..\..\Program Files (x86)\arduino-1.8.19\hardware\arduino\avr\variants\eightanaloginputs;$(ProjectDir)..\..\..\..\ProgramData\vMicro\SerialDebug\VM_DBG;$(ProjectDir)..\..\..\..\Program Files (x86)\arduino-1.8.19\hardware\arduino\avr\libraries\EEPROM\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_Commons\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_HardwareSerialAdapter\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_ISerial\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_AvrMicroRepository\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_BlueToothRepository\src;$(ProjectDir)..\..\..\MicroControllerTeamProject\libraries\MF_SerialUtils\src;$(ProjectDir)..\..\..\..\Users\luigi\AppData\Local\arduino15\packages\arduino\tools\avr-gcc\7.3.0-atmel3.6.1-arduino7\\lib\gcc\avr\7.3.0\include;$(ProjectDir)..\..\..\..\Users\luigi\AppData\Local\arduino15\packages\arduino\tools\avr-gcc\7.3.0-atmel3.6.1-arduino7\avr\include;$(ProjectDir)..\..\..\..\Users\luigi\AppData\Local\arduino15\packages\arduino\tools\avr-gcc\7.3.0-atmel3.6.1-arduino7\\lib\gcc\avr\7.3.0\include;$(ProjectDir)..\..\..\..\Users\luigi\AppData\Local\arduino15\packages\arduino\tools\avr-gcc\7.3.0-atmel3.6.1-arduino7\avr\include-fixed;$(ProjectDir)..\..\..\..\Users\luigi\AppData\Local\arduino15\packages\arduino\tools\avr-gcc\7.3.0-atmel3.6.1-arduino7\avr\include\avr;$(ProjectDir)..\..\..\..\Users\luigi\AppData\Local\arduino15\packages\arduino\tools\avr-gcc\7.3.0-atmel3.6.1-arduino7\lib\gcc\avr\4.8.1\include;$(ProjectDir)..\..\..\..\Users\luigi\AppData\Local\arduino15\packages\arduino\tools\avr-gcc\7.3.0-atmel3.6.1-arduino7\lib\gcc\avr\4.9.2\include;$(ProjectDir)..\..\..\..\Users\luigi\AppData\Local\arduino15\packages\arduino\tools\avr-gcc\7.3.0-atmel3.6.1-arduino7\lib\gcc\avr\4.9.3\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ForcedIncludeFiles>$(ProjectDir)__vm\.Garage-Guardian-Initialized.vsarduino.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <PreprocessorDefinitions>_VMICRO_INTELLISENSE;__AVR_atmega328p__;__AVR_ATmega328P__;__AVR_ATmega328p__;_VMDEBUG=1;F_CPU=16000000L;ARDUINO=108019;ARDUINO_AVR_NANO;ARDUINO_ARCH_AVR;__cplusplus=201103L;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -77,11 +80,14 @@
       <DeploymentContent>true</DeploymentContent>
     </ClCompile>
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="__vm\.Garage-Guardian-Initialized.vsarduino.h" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />
   <ProjectExtensions>
     <VisualStudio>
-      <UserProperties arduino.board.desc="ATmega328P (Arduino Nano) (nano_atmega328)" arduino.board.name="nano_atmega328" arduino.build.auto_discover_includes="1" arduino.build.core="arduino" arduino.build.f_cpu="16000000L" arduino.build.mcu="atmega328p" visualmicro.application.name="arduino16x" visualmicro.package.name="arduino" visualmicro.platform.name="avr" />
+      <UserProperties arduino.board.desc="ATmega328P (Arduino Nano) (nano_atmega328)" arduino.board.name="nano_atmega328" arduino.build.auto_discover_includes="1" arduino.build.core="arduino" arduino.build.f_cpu="16000000L" arduino.build.mcu="atmega328p" config.Debug.customdebug_nano_atmega328_debugger_type="universal" visualmicro.application.name="arduino16x" visualmicro.package.name="arduino" visualmicro.platform.name="avr" />
     </VisualStudio>
   </ProjectExtensions>
 </Project>

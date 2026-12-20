@@ -162,7 +162,7 @@
   <ImportGroup Label="ExtensionTargets" />
   <ProjectExtensions>
     <VisualStudio>
-      <UserProperties arduino.build.auto_discover_includes="1" arduino.upload.port="COM8" config.Debug.customdebug_nano_atmega328old_debugger_type="universal" />
+      <UserProperties arduino.build.auto_discover_includes="1" arduino.upload.port="COM8" config.Debug.customdebug_nano_atmega328_debugger_type="universal" config.Debug.customdebug_nano_atmega328old_debugger_type="universal" />
     </VisualStudio>
   </ProjectExtensions>
 </Project>
