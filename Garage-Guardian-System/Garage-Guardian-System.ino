@@ -44,7 +44,6 @@ extern int __brkval;
 #endif
 // #include <MemoryFree.h>
 // #include <pgmStrToRAM.h>
-// #include <ChipTemp.h>
 
 #include <mf_adapter_HardwareSerialAdapter.h>
 #include <mf_repository_AvrMicroRepository.h>
@@ -57,17 +56,12 @@ extern int __brkval;
 #include <SoftwareSerial.h>
 #include <util/atomic.h>
 #include "GitVersion.h"
-ActivityManager _delayForTemperature(2 * 60);
 ActivityManager _delayForVoltage(5 * 60);
 //ActivityManager* _delayForFindPhone = new ActivityManager(30);
 // ActivityManager* _delayForSignalStrength = new ActivityManager(30);
 // ActivityManager* _delayForGetDataFromExternalDevice = new ActivityManager(30);
 String _oldPassword = "";
 String _newPassword = "";
-const byte _addressStartBufTemperatureIsOn = 14;
-
-const byte _addressStartBufTemperatureMax = 16;
-
 const byte _addressStartBufPirSensorIsON = 19;
 
 const byte _addressStartDeviceAddress = 21;
@@ -80,12 +74,9 @@ const byte _addressStartBTSleepIsON = 50;
 
 const byte _addressStartFindMode = 65;
 
-// GGS-2: the old offset at 92 overlapped the delay at 94.
-const byte _addressOffSetTemperature = 140;
 const byte BluetoothVersionAddress = 136;
 const uint8_t DefaultBluetoothVersion = 2;
 uint8_t bluetoothModuleVersion = DefaultBluetoothVersion;
-const unsigned int DEFAULT_TEMPERATURE_OFFSET = 324;
 
 const byte _addressDelayFindMe = 94;
 
@@ -115,9 +106,7 @@ String _whatIsHappened = "";
 uint8_t _isBTSleepON = 1;
 uint8_t _isExternalInterruptOn = 0;
 uint8_t _findOutPhonesMode = 0;
-uint8_t _tempMax = 0;
 uint8_t _delayFindMe = 1;
-unsigned int _offSetTempValue = DEFAULT_TEMPERATURE_OFFSET;
 // String _signalStrength;
 String _deviceAddress = "";
 
@@ -141,10 +130,6 @@ bool _isPhoneDeviceDetected = false;
 
 bool isBuzzerDisable = false;
 
-const int BUFSIZETEMPERATUREISON = 2;
-
-char _bufTemperatureIsOn[BUFSIZETEMPERATUREISON];
-
 const int BUFSIZEPIRSENSORISON = 2;
 
 char _bufPirSensorIsON[BUFSIZEPIRSENSORISON];
@@ -153,10 +138,6 @@ const int BUFSIZEFINDOUTPHONESON = 2;
 
 char _bufFindOutPhonesON[BUFSIZEFINDOUTPHONESON];
 
-const int BUFSIZETEMPERATUREMAX = 3;
-
-char _bufTemperatureMax[BUFSIZETEMPERATUREMAX];
-
 const int BUFSIZEDEVICEADDRESS = 13;
 
 char _bufDeviceAddress[BUFSIZEDEVICEADDRESS];
@@ -164,10 +145,6 @@ char _bufDeviceAddress[BUFSIZEDEVICEADDRESS];
 const int BUFSIZEDEVICENAME = 15;
 
 char _bufDeviceName[BUFSIZEDEVICENAME];
-
-const int BUFSIZEOFFSETTEMPERATURE = 5;
-
-char _bufOffSetTemperature[BUFSIZEOFFSETTEMPERATURE];
 
 const int BUFSIZEDELAYFINDME = 2;
 
@@ -361,10 +338,6 @@ void loop() {
 	isExternalInterruptMotionDetect();
 
 	if (!(_isOnMotionDetect)) {
-		internalTemperatureActivity();
-	}
-
-	if (!(_isOnMotionDetect)) {
 		openGarageDoorWithPhone();
 	}
 }
@@ -376,20 +349,6 @@ String getSerialMessageFromExternalDevice() {
 		recevedMessage.trim();
 	}
 	return recevedMessage;
-}
-
-// The value is an ADC offset, stored as a zero-terminated decimal string.
-bool parseTemperatureOffset(const char* text, unsigned int& result) {
-	if (*text == '\0') return false;
-	unsigned int value = 0;
-	for (; *text != '\0'; ++text) {
-		if (*text < '0' || *text > '9') return false;
-		value = value * 10U + (*text - '0');
-		if (value > 1023U) return false;
-	}
-	if (value == 0) return false;
-	result = value;
-	return true;
 }
 
 // Check the whole slot before writing any byte, including the terminator.
@@ -421,28 +380,11 @@ void initilizeEEPromData() {
 	eepromRW->eeprom_read_string(_addressStartBufPirSensorIsON, _bufPirSensorIsON, BUFSIZEPIRSENSORISON);
 	_isPIRSensorActivated = atoi(&_bufPirSensorIsON[0]);
 
-	eepromRW->eeprom_read_string(_addressStartBufTemperatureMax, _bufTemperatureMax, BUFSIZETEMPERATUREMAX);
-	_tempMax = atoi(_bufTemperatureMax);
-
 	eepromRW->eeprom_read_string(_addressStartDeviceAddress, _bufDeviceAddress, BUFSIZEDEVICEADDRESS);
 	_deviceAddress = "1887,40,d33d50";//"DC" + String(_bufDeviceAddress);
 
 	eepromRW->eeprom_read_string(_addressStartDeviceName, _bufDeviceName, BUFSIZEDEVICENAME);
 	_deviceName = "Redmi9A";//String(_bufDeviceName);
-
-	// Reject an erased or unterminated slot; don't import the overlapping legacy field.
-	bool offsetTerminated = false;
-	for (size_t j = 0; j < sizeof(_bufOffSetTemperature); ++j) {
-		_bufOffSetTemperature[j] = static_cast<char>(EEPROM.read(_addressOffSetTemperature + j));
-		if (_bufOffSetTemperature[j] == '\0') {
-			offsetTerminated = true;
-			break;
-		}
-	}
-	_offSetTempValue = DEFAULT_TEMPERATURE_OFFSET;
-	if (offsetTerminated) {
-		parseTemperatureOffset(_bufOffSetTemperature, _offSetTempValue);
-	}
 
 	eepromRW->eeprom_read_string(_addressDelayFindMe, _bufDelayFindMe, BUFSIZEDELAYFINDME);
 	_delayFindMe = atoi(_bufDelayFindMe);
@@ -646,7 +588,6 @@ String calculateBatteryLevel(float batteryLevel)
 }
 
 void loadMainMenu() {
-	int internalTemperature = getTemp();
 	String battery = calculateBatteryLevel(_voltageValue);
 
 	const __FlashStringHelper* alarmStatus = _isAlarmOn ? F("Alarm ON") : F("Alarm OFF");
@@ -668,9 +609,6 @@ void loadMainMenu() {
 		// String(F("Alarm OFF")).toCharArray(commandString, 15);
 		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Alarm OFF"), BlueToothCommandsUtil::Command, F("003")));
 	}
-
-	// String(F("Temp.:")).toCharArray(commandString, 15);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Temp.:" + String(internalTemperature), BlueToothCommandsUtil::Info));
 
 	/*bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Batt.value:" + String(_voltageValue), BlueToothCommandsUtil::Info));*/
 
@@ -703,8 +641,6 @@ void loadConfigurationMenu() {
 	// char* commandString = new char[15];
 	// String(F("Configuration")).toCharArray(commandString, 15);
 	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Configuration"), BlueToothCommandsUtil::Title));
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("TempMax:" + String(_tempMax), BlueToothCommandsUtil::Data, F("004")));
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("OffSetTemp:" + String(_offSetTempValue), BlueToothCommandsUtil::Data, F("095")));
 
 	if (_findOutPhonesMode != 2) {
 		// String(F("PIR status:")).toCharArray(commandString, 15);
@@ -817,17 +753,6 @@ void blueToothConfigurationSystem() {
 			loadConfigurationMenu();
 		}
 
-		if (_bluetoothData.indexOf(F("D095")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			unsigned int offset;
-			if (splitString.length() < sizeof(_bufOffSetTemperature) &&
-				parseTemperatureOffset(splitString.c_str(), offset) &&
-				updateConfigurationText(_addressOffSetTemperature, sizeof(_bufOffSetTemperature), splitString)) {
-				_offSetTempValue = offset;
-			}
-			loadConfigurationMenu();
-		}
-
 		// if (_bluetoothData.indexOf(F("D096")) > -1)
 		//{
 		//	String splitString = splitStringIndex(_bluetoothData, ';', 1);
@@ -857,21 +782,6 @@ void blueToothConfigurationSystem() {
 		//	loadConfigurationMenu();
 		// }
 
-		// if (_bluetoothData.indexOf(F("D003")) > -1)
-		//{
-		//	String splitString = splitStringIndex(_bluetoothData, ';', 1);
-		//	if (isValidNumber(splitString))
-		//	{
-		//		/*const int BUFSIZETEMPERATUREISON = 2;
-		//		char _bufTemperatureIsOn[BUFSIZETEMPERATUREISON];*/
-
-		//		splitString.toCharArray(_bufTemperatureIsOn, BUFSIZETEMPERATUREISON);
-		//		eepromRW->eeprom_write_string(14, _bufTemperatureIsOn);
-		//		_isTemperatureCheckOn = atoi(&_bufTemperatureIsOn[0]);
-		//	}
-		//	updateCommand();
-		//}
-
 		// if (_bluetoothData.indexOf(F("D033")) > -1)
 		//{
 		//	String splitString = splitStringIndex(_bluetoothData, ';', 1);
@@ -888,15 +798,6 @@ void blueToothConfigurationSystem() {
 		//	/*bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("BTSleep updated"), BlueToothCommandsUtil::Message));
 		//	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));*/
 		//}
-
-		if (_bluetoothData.indexOf(F("D004")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString) &&
-				updateConfigurationText(_addressStartBufTemperatureMax, sizeof(_bufTemperatureMax), splitString)) {
-				_tempMax = atoi(splitString.c_str());
-			}
-			loadConfigurationMenu();
-		}
 
 		if (_bluetoothData.indexOf(F("D005")) > -1) {
 			String splitString = splitStringIndex(_bluetoothData, ';', 1);
@@ -1113,21 +1014,6 @@ void reedRelaySensorActivity(uint8_t pin) {
 	digitalWrite(pin, LOW);
 }
 
-void internalTemperatureActivity() {
-	if (_delayForTemperature.IsDelayTimeFinished(true)) {
-		/*if (_isTemperatureCheckOn == 0) return;*/
-
-		/*ChipTemp* chipTemp = new ChipTemp();*/
-
-		if ((uint8_t)getTemp() > _tempMax) {
-			_whatIsHappened = F("T");
-			String message = "TINN" + String((uint8_t)getTemp());
-			sendMessageToComunicatorDevice(message);
-		}
-		/*delete chipTemp;*/
-	}
-}
-
 void voltageActivity() {
 	if (_delayForVoltage.IsDelayTimeFinished(true)) {
 		// Serial.println(analogRead(voltagePin));
@@ -1150,67 +1036,6 @@ void activateFunctionAlarm() {
 	_isAlarmOn = true;
 	// callSim900();
 }
-
-double getTemp(void) {
-	unsigned int wADC;
-	double t;
-
-	// The internal temperature has to be used
-	// with the internal reference of 1.1V.
-	// Channel 8 can not be selected with
-	// the analogRead function yet.
-
-	// Set the internal reference and mux.
-	ADMUX = (_BV(REFS1) | _BV(REFS0) | _BV(MUX3));
-	ADCSRA |= _BV(ADEN); // enable the ADC
-
-	delay(20); // wait for voltages to become stable.
-
-	ADCSRA |= _BV(ADSC); // Start the ADC
-
-	// Detect end-of-conversion
-	while (bit_is_set(ADCSRA, ADSC))
-		;
-
-	// Reading register "ADCW" takes care of how to read ADCL and ADCH.
-	wADC = ADCW;
-
-	// The offset of 324.31 could be wrong. It is just an indication.
-	t = (wADC - _offSetTempValue) / 1.22;
-
-	// The returned temperature is in degrees Celsius.
-	return (t);
-}
-
-// unsigned int offSetTempValue(double externalTemperature)
-//{
-//	unsigned int wADC;
-//	double t;
-//	// The internal temperature has to be used
-//	// with the internal reference of 1.1V.
-//	// Channel 8 can not be selected with
-//	// the analogRead function yet.
-//
-//	// Set the internal reference and mux.
-//	ADMUX = (_BV(REFS1) | _BV(REFS0) | _BV(MUX3));
-//	ADCSRA |= _BV(ADEN);  // enable the ADC
-//
-//	delay(20);            // wait for voltages to become stable.
-//
-//	ADCSRA |= _BV(ADSC);  // Start the ADC
-//
-//						  // Detect end-of-conversion
-//	while (bit_is_set(ADCSRA, ADSC));
-//
-//	// Reading register "ADCW" takes care of how to read ADCL and ADCH.
-//	wADC = ADCW;
-//
-//	// The offset of 324.31 could be wrong. It is just an indication.
-//	//t = (wADC - _offSetTempValue) / 1.22;
-//
-//	// The returned temperature is in degrees Celsius.
-//	return (-(externalTemperature * 1.22) + wADC);
-// }
 
 // print function
 // void serialPrint(String tempString, int tempData) {

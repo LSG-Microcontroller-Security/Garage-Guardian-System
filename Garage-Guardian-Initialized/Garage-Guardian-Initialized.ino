@@ -14,9 +14,6 @@ static_assert(BLUETOOTH_MODULE_VERSION == 2 || BLUETOOTH_MODULE_VERSION == 3,
               "Bluetooth module version must be 2 or 3");
 
 // Same addresses and text format as Garage-Guardian-System.ino on develop.
-constexpr char TEMPERATURE_MAX[] = "60";
-constexpr int TEMPERATURE_OFFSET_ADDRESS = 140; // GGS-2: 140..144, same as the firmware.
-constexpr char TEMPERATURE_OFFSET[] = "324";
 constexpr char PIR_ENABLED[] = "0";
 constexpr char FIND_PHONE_MODE[] = "0";   // 0 leaves automatic phone opening disabled.
 constexpr char FIND_PHONE_ATTEMPTS[] = "1";
@@ -45,32 +42,12 @@ void updateText(int address, size_t capacity, const char* value) {
 }
 
 void initializeConfiguration() {
-  updateText(16, 3, TEMPERATURE_MAX);
   updateText(19, 2, PIR_ENABLED);
   updateText(48, 2, FIND_PHONE_MODE);
   updateText(94, 2, FIND_PHONE_ATTEMPTS);
   updateText(96, 2, EXTERNAL_INTERRUPT_ENABLED);
   updateText(98, 12, SECOND_DEVICE_ADDRESS); // The next field starts at 110.
   updateText(110, 15, SECOND_DEVICE_NAME);
-  unsigned int offset = 0;
-  bool validOffset = true;
-  for (const char* digit = TEMPERATURE_OFFSET; *digit; ++digit) {
-    if (*digit < '0' || *digit > '9') {
-      validOffset = false;
-      break;
-    }
-    offset = offset * 10U + (*digit - '0');
-    if (offset > 1023U) {
-      validOffset = false;
-      break;
-    }
-  }
-  if (validOffset && offset > 0) {
-    updateText(TEMPERATURE_OFFSET_ADDRESS, 5, TEMPERATURE_OFFSET);
-  } else {
-    Serial.println(F("Skipped invalid temperature offset (expected 1..1023)."));
-  }
-
   // The primary Bluetooth identity is hard-coded by the current firmware.
   // Leave it and all other EEPROM cells untouched.
   EEPROM.update(BLUETOOTH_VERSION_ADDRESS, BLUETOOTH_MODULE_VERSION);
