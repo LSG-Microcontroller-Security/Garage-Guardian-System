@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "firmwareBranch": "release/refactorig",
+  "firmwareCommit": "901d7d589c110d27d50180f275954bec51dadd56",
+  "manifestBlob": "0e06dcfb15b283fb73e67446768569585f549245",
+  "gitLibraries": [
+    {
+      "url": "https://github.com/MicroControllerTeamProject/libraries",
+      "sha": "b04a4f61eeca5d38e0a8db425e3dc4f2a9149b78"
+    }
+  ]
+}
