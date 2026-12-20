@@ -48,7 +48,9 @@ extern int __brkval;
 #include <mf_adapter_HardwareSerialAdapter.h>
 #include <mf_repository_AvrMicroRepository.h>
 #include <mf_repository_BlueToothRepository.h>
-#include <BlueToothCommandsUtil.h>
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
 #include <LSGEEpromRW.h>
 #include <EEPROM.h>
 #include <ActivityManager.h>
@@ -60,8 +62,11 @@ ActivityManager _delayForVoltage(5 * 60);
 //ActivityManager* _delayForFindPhone = new ActivityManager(30);
 // ActivityManager* _delayForSignalStrength = new ActivityManager(30);
 // ActivityManager* _delayForGetDataFromExternalDevice = new ActivityManager(30);
-String _oldPassword = "";
-String _newPassword = "";
+// Keep the Bluetooth payload limit used by the existing firmware.
+constexpr size_t kBluetoothFrameSize = 64;
+constexpr size_t kCommunicatorFrameSize = 64;
+char _oldPassword[kBluetoothFrameSize] = {};
+char _newPassword[kBluetoothFrameSize] = {};
 const byte _addressStartBufPirSensorIsON = 19;
 
 const byte _addressStartDeviceAddress = 21;
@@ -102,15 +107,15 @@ volatile uint8_t tiltEdgeCount = 0;
 volatile unsigned long tiltFirstEdge = 0;
 volatile unsigned long tiltLastEdge = 0;
 bool _isAlarmOn = true;
-String _whatIsHappened = "";
+char _whatIsHappened = '\0';
 uint8_t _isBTSleepON = 1;
 uint8_t _isExternalInterruptOn = 0;
 uint8_t _findOutPhonesMode = 0;
 uint8_t _delayFindMe = 1;
 // String _signalStrength;
-String _deviceAddress = "";
+char _deviceAddress[16] = {};
 
-String _deviceName = "";
+char _deviceName[15] = {};
 
 float _voltageValue = 0;
 
@@ -196,12 +201,25 @@ BlueToothRepository btSerial(
 	38400,
 	9600);
 
-void bluetoothPrintln(const String& message) {
-	btSerial.println(message.c_str());
+// The Bluetooth repository uses this same HardwareSerial port.
+// Emit the existing payload and suffix without allocating a joined string.
+void bluetoothFrame(const __FlashStringHelper* text, const __FlashStringHelper* suffix) {
+	Serial.print(text);
+	Serial.println(suffix);
 }
 
-void bluetoothPrintln(const char* message) {
-	btSerial.println(message);
+void bluetoothTextField(const __FlashStringHelper* prefix, const char* text,
+	const __FlashStringHelper* suffix) {
+	Serial.print(prefix);
+	Serial.print(text);
+	Serial.println(suffix);
+}
+
+void bluetoothNumberField(const __FlashStringHelper* prefix, uint8_t value,
+	const __FlashStringHelper* suffix) {
+	Serial.print(prefix);
+	Serial.print(value);
+	Serial.println(suffix);
 }
 
 void setup() {
@@ -231,7 +249,7 @@ void setup() {
 #ifdef _DEBUG
 	char currentPassword[5] = {};
 	btSerial.get_current_password(currentPassword, sizeof(currentPassword));
-	_oldPassword = currentPassword;
+	strcpy(_oldPassword, currentPassword);
 	Serial.print(F("\r\nPSW: "));
 	Serial.println(_oldPassword);
 	// get_current_password() enters program mode; restore slave/receive mode.
@@ -242,13 +260,13 @@ void setup() {
 
 	if (_findOutPhonesMode != 0) {
 		_isBTSleepON = 0;
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Find activated"), BlueToothCommandsUtil::Message));
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+		bluetoothFrame(F("Find activated"), F(";MES"));
+		Serial.println(F(";E"));
 	}
 
 	btSerial.turnOnBlueTooth();
 
-	_whatIsHappened = F("X");
+	_whatIsHappened = 'X';
 
 	//pinMode(pirSensor2Pin, INPUT_PULLUP);
 
@@ -270,15 +288,16 @@ void loop() {
 	//isMyPhoneDetected();
 	//return;
 	while (!_isTimeInitialize) {
-		String receivedMessage = "";
+		char receivedMessage[kCommunicatorFrameSize];
 		digitalWrite(softwareSerialExternalDevicesPinAlarm, LOW);
-		receivedMessage = getSerialMessageFromExternalDevice();
-		// receivedMessage = "H1700";  using for test
-		if (receivedMessage.startsWith("H")) {
-			String hour = receivedMessage.substring(1, 3);
-			String minute = (receivedMessage.substring(3, 5));
-
-			setTime(hour.toInt(), minute.toInt(), 1, 1, 1, 2019);
+		if (readCommunicatorFrame(receivedMessage, sizeof(receivedMessage), true) &&
+			receivedMessage[0] == 'H') {
+			const size_t length = strlen(receivedMessage);
+			const char hour[3] = { length > 1 ? receivedMessage[1] : '\0',
+				length > 2 ? receivedMessage[2] : '\0', '\0' };
+			const char minute[3] = { length > 3 ? receivedMessage[3] : '\0',
+				length > 4 ? receivedMessage[4] : '\0', '\0' };
+			setTime(atoi(hour), atoi(minute), 1, 1, 1, 2019);
 
 #ifdef _DEBUG
 			Serial.print(F("got dateTime: "));
@@ -342,18 +361,41 @@ void loop() {
 	}
 }
 
-String getSerialMessageFromExternalDevice() {
-	String recevedMessage = "";
-	if (softwareSerial.available() > 0) {
-		recevedMessage = softwareSerial.readString();
-		recevedMessage.trim();
+// Match Stream's inter-byte timeout; drain overlong input without
+// passing its truncated prefix to the command or handshake logic.
+bool readCommunicatorFrame(char* frame, size_t capacity, bool trim) {
+	if (softwareSerial.available() <= 0) return false;
+	size_t length = 0;
+	bool valid = true;
+	const unsigned long timeout = softwareSerial.getTimeout();
+	unsigned long lastByte = millis();
+
+	do {
+		const int c = softwareSerial.read();
+		if (c < 0) continue;
+		lastByte = millis();
+		if (c == 0 || length == capacity - 1) {
+			valid = false;
+		} else {
+			frame[length++] = static_cast<char>(c);
+		}
+	} while (millis() - lastByte < timeout);
+
+	if (!valid || length == 0) return false;
+	frame[length] = '\0';
+	if (trim) {
+		size_t start = 0;
+		while (start < length && isspace(static_cast<unsigned char>(frame[start]))) ++start;
+		while (length > start && isspace(static_cast<unsigned char>(frame[length - 1]))) --length;
+		memmove(frame, frame + start, length - start);
+		frame[length - start] = '\0';
 	}
-	return recevedMessage;
+	return true;
 }
 
 // Check the whole slot before writing any byte, including the terminator.
-bool updateConfigurationText(int address, size_t capacity, const String& value) {
-	const size_t length = value.length();
+bool updateConfigurationText(int address, size_t capacity, const char* value) {
+	const size_t length = strlen(value);
 	if (address < 0 || length >= capacity ||
 		static_cast<size_t>(address) + capacity > static_cast<size_t>(EEPROM.length())) {
 		return false;
@@ -381,10 +423,10 @@ void initilizeEEPromData() {
 	_isPIRSensorActivated = atoi(&_bufPirSensorIsON[0]);
 
 	eepromRW->eeprom_read_string(_addressStartDeviceAddress, _bufDeviceAddress, BUFSIZEDEVICEADDRESS);
-	_deviceAddress = "1887,40,d33d50";//"DC" + String(_bufDeviceAddress);
+	strcpy_P(_deviceAddress, PSTR("1887,40,d33d50"));
 
 	eepromRW->eeprom_read_string(_addressStartDeviceName, _bufDeviceName, BUFSIZEDEVICENAME);
-	_deviceName = "Redmi9A";//String(_bufDeviceName);
+	strcpy_P(_deviceName, PSTR("Redmi9A"));
 
 	eepromRW->eeprom_read_string(_addressDelayFindMe, _bufDelayFindMe, BUFSIZEDELAYFINDME);
 	_delayFindMe = atoi(_bufDelayFindMe);
@@ -468,7 +510,7 @@ bool isMyPhoneDetected() {
 
 	if (millis() > _timeForSetBTConfiguration) {
 		for (uint8_t i = 0; i < _delayFindMe; i++) {
-			_isPhoneDeviceDetected = btSerial.is_device_detected(_deviceAddress.c_str(), _deviceName.c_str());
+			_isPhoneDeviceDetected = btSerial.is_device_detected(_deviceAddress, _deviceName);
 
 			/*if (_isPhoneDeviceDetected) { break; }*/
 
@@ -519,10 +561,10 @@ void isExternalInterruptMotionDetect() {
 #ifdef _DEBUG
 	Serial.println(F("motion detect"));
 #endif
-	_whatIsHappened = F("M");
+	_whatIsHappened = 'M';
 	if (notify) {
 		blinkLed();
-		sendMessageToComunicatorDevice(F("M01N"));
+		sendMessageToComunicatorDevice("M01N");
 	}
 }
 
@@ -557,82 +599,70 @@ void blinkLed() {
 	}
 }
 
-String splitStringIndex(String data, char separator, int index) {
-	int found = 0;
-	int strIndex[] = { 0, -1 };
-	int maxIndex = data.length() - 1;
-
-	for (int i = 0; i <= maxIndex && found <= index; i++) {
-		if (data.charAt(i) == separator || i == maxIndex) {
-			found++;
-			strIndex[0] = strIndex[1] + 1;
-			strIndex[1] = (i == maxIndex) ? i + 1 : i;
-		}
-	}
-	return found > index ? data.substring(strIndex[0], strIndex[1]) : "";
+// Match the old second-field parser, including a trailing ';' when that
+// delimiter is the last byte in the input.
+void readBluetoothField(const char* frame, char* result, size_t capacity) {
+	const char* start = strchr(frame, ';');
+	result[0] = '\0';
+	if (!start || !*++start) return;
+	const char* end = strchr(start, ';');
+	if (!end || !end[1]) end = start + strlen(start);
+	const size_t length = static_cast<size_t>(end - start);
+	if (length >= capacity) return;
+	memcpy(result, start, length);
+	result[length] = '\0';
 }
 
-String calculateBatteryLevel(float batteryLevel)
-
-{
-	if (batteryLevel <= 3.25)
-		return F("[    ]+");
-	if (batteryLevel <= 3.30)
-		return F("[|   ]+");
-	if (batteryLevel <= 3.40)
-		return F("[||  ]+");
-	if (batteryLevel <= 3.60)
-		return F("[||| ]+");
-	if (batteryLevel <= 5.50)
-		return F("[||||]+");
+const __FlashStringHelper* calculateBatteryLevel(float batteryLevel) {
+	if (batteryLevel <= 3.25) return F("[    ]+");
+	if (batteryLevel <= 3.30) return F("[|   ]+");
+	if (batteryLevel <= 3.40) return F("[||  ]+");
+	if (batteryLevel <= 3.60) return F("[||| ]+");
+	return F("[||||]+");
 }
 
 void loadMainMenu() {
-	String battery = calculateBatteryLevel(_voltageValue);
+	const __FlashStringHelper* battery = calculateBatteryLevel(_voltageValue);
 
 	const __FlashStringHelper* alarmStatus = _isAlarmOn ? F("Alarm ON") : F("Alarm OFF");
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(alarmStatus, BlueToothCommandsUtil::Title));
+	bluetoothFrame(alarmStatus, F(";TIT"));
 
 	// char* commandString = new char[15];
 
 	// String(F("Configuration")).toCharArray(commandString, 15);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Configuration"), BlueToothCommandsUtil::Menu, F("001")));
+	bluetoothFrame(F("Configuration"), F(";M001"));
 
 	// String(F("Security")).toCharArray(commandString, 15);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Security"), BlueToothCommandsUtil::Menu, F("004")));
+	bluetoothFrame(F("Security"), F(";M004"));
 
 	if (!_isAlarmOn) {
 		// String(F("Alarm On")).toCharArray(commandString, 15);
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Alarm On"), BlueToothCommandsUtil::Command, F("002")));
+		bluetoothFrame(F("Alarm On"), F(";C002"));
 	}
 	else {
 		// String(F("Alarm OFF")).toCharArray(commandString, 15);
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Alarm OFF"), BlueToothCommandsUtil::Command, F("003")));
+		bluetoothFrame(F("Alarm OFF"), F(";C003"));
 	}
 
-	/*bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Batt.value:" + String(_voltageValue), BlueToothCommandsUtil::Info));*/
+	Serial.print(F("Batt.level:"));
+	bluetoothFrame(battery, F(";INF"));
 
-	// String(F("Batt.level:")).toCharArray(commandString, 15);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Batt.level:" + battery, BlueToothCommandsUtil::Info));
+	Serial.print(F("WhatzUp:"));
+	if (_whatIsHappened != '\0') Serial.write(_whatIsHappened);
+	Serial.println(F(";INF"));
 
-	// String(F("WhatzUp:")).toCharArray(commandString, 15);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("WhatzUp:" + _whatIsHappened, BlueToothCommandsUtil::Info));
+	const time_t readingTime = now();
+	const uint8_t hours = hour(readingTime);
+	const uint8_t minutes = minute(readingTime);
+	Serial.print(F("Time:"));
+	if (hours < 10) Serial.write('0');
+	Serial.print(hours);
+	Serial.write(':');
+	if (minutes < 10) Serial.write('0');
+	Serial.print(minutes);
+	Serial.println(F(";INF"));
 
-	String hours = String(hour());
-
-	String minutes = String(minute());
-
-	if (hour() < 10) {
-		hours = "0" + String(hour());
-	}
-
-	if (minute() < 10) {
-		minutes = "0" + String(minute());
-	}
-
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Time:" + hours + ":" + String(minutes), BlueToothCommandsUtil::Info));
-
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+	Serial.println(F(";E"));
 	btSerial.flush();
 	// delete(commandString);
 }
@@ -640,53 +670,54 @@ void loadMainMenu() {
 void loadConfigurationMenu() {
 	// char* commandString = new char[15];
 	// String(F("Configuration")).toCharArray(commandString, 15);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Configuration"), BlueToothCommandsUtil::Title));
+	bluetoothFrame(F("Configuration"), F(";TIT"));
 
 	if (_findOutPhonesMode != 2) {
 		// String(F("PIR status:")).toCharArray(commandString, 15);
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("PIR status:" + String(_isPIRSensorActivated), BlueToothCommandsUtil::Data, F("005")));
+		bluetoothNumberField(F("PIR status:"), _isPIRSensorActivated, F(";D005"));
 	}
 
 	if (_findOutPhonesMode != 0) {
 		// String(F("Addr:")).toCharArray(commandString, 15);
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Addr:" + _deviceAddress, BlueToothCommandsUtil::Data, F("010")));
+		bluetoothTextField(F("Addr:"), _deviceAddress, F(";D010"));
 
 		// String(F("Name:")).toCharArray(commandString, 15);
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Name:" + _deviceName, BlueToothCommandsUtil::Data, F("011")));
+		bluetoothTextField(F("Name:"), _deviceName, F(";D011"));
 
 		// String(F("FindTime.:")).toCharArray(commandString, 15);
-		bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("FindLoop:" + String(_delayFindMe), BlueToothCommandsUtil::Data, F("094")));
+		bluetoothNumberField(F("FindLoop:"), _delayFindMe, F(";D094"));
 	}
 
 	// String(F("Find phone:")).toCharArray(commandString, 15);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("FindMode:" + String(_findOutPhonesMode), BlueToothCommandsUtil::Data, F("012")));
+	bluetoothNumberField(F("FindMode:"), _findOutPhonesMode, F(";D012"));
 
 	// String(F("Ext.Int:")).toCharArray(commandString, 15);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor("Ext.Int:" + String(_isExternalInterruptOn), BlueToothCommandsUtil::Data, F("013")));
+	bluetoothNumberField(F("Ext.Int:"), _isExternalInterruptOn, F(";D013"));
 
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+	Serial.println(F(";E"));
 	// delete(commandString);
 }
 
 void blueToothConfigurationSystem() {
-	String _bluetoothData = "";
 	if (btSerial.available()) {
-		char bluetoothBuffer[64] = {};
-		if (btSerial.readString(bluetoothBuffer, sizeof(bluetoothBuffer)) == 0) {
+		// One extra byte detects truncation by the library, which drains the frame.
+		char bluetoothBuffer[kBluetoothFrameSize + 1];
+		const size_t length = btSerial.readString(bluetoothBuffer, sizeof(bluetoothBuffer));
+		if (length == 0 || length >= kBluetoothFrameSize || strlen(bluetoothBuffer) != length) {
 			return;
 		}
-		_bluetoothData = bluetoothBuffer;
-		// BluetoothData.trim();
+		char field[kBluetoothFrameSize];
+		readBluetoothField(bluetoothBuffer, field, sizeof(field));
 
 		// ROOT: Main
 #pragma region Main Menu-#0
-		if (_bluetoothData.indexOf(F("#0")) > -1) {
+		if (strstr_P(bluetoothBuffer, PSTR("#0")) != nullptr) {
 			loadMainMenu();
 		}
 
 #pragma region Commands
 
-		if (_bluetoothData.indexOf(F("C002")) > -1) {
+		if (strstr_P(bluetoothBuffer, PSTR("C002")) != nullptr) {
 			// do something
 			// digitalWrite(_pin_powerLed, HIGH);
 			_isAlarmOn = true;
@@ -694,18 +725,18 @@ void blueToothConfigurationSystem() {
 			_timeForSetBTConfiguration = 0;
 			// bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Portable Alarm ON"), BlueToothCommandsUtil::Title));
 			/*	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Alarm ON"), BlueToothCommandsUtil::Message));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));*/
+				Serial.println(F(";E"));*/
 			loadMainMenu();
 		}
 
-		if (_bluetoothData.indexOf(F("C003")) > -1) {
+		if (strstr_P(bluetoothBuffer, PSTR("C003")) != nullptr) {
 			// do something
 			_isAlarmOn = false;
 
 			// digitalWrite(_pin_powerLed, LOW);
 			// bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Portable Alarm OFF"), BlueToothCommandsUtil::Title));
 			/*	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Alarm OFF"), BlueToothCommandsUtil::Message));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));*/
+				Serial.println(F(";E"));*/
 			loadMainMenu();
 		}
 #pragma endregion
@@ -718,7 +749,7 @@ void blueToothConfigurationSystem() {
 
 		// ROOT Main/Configuration
 #pragma region Configuration Menu-#M001
-		if (_bluetoothData.indexOf(F("M001")) > -1) {
+		if (strstr_P(bluetoothBuffer, PSTR("M001")) != nullptr) {
 			loadConfigurationMenu();
 		}
 #pragma region Commands
@@ -744,11 +775,10 @@ void blueToothConfigurationSystem() {
 		//	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));*/
 		//}
 
-		if (_bluetoothData.indexOf(F("D094")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (splitString.length() == 1 && isDigit(splitString[0]) &&
-				updateConfigurationText(_addressDelayFindMe, sizeof(_bufDelayFindMe), splitString)) {
-				_delayFindMe = splitString[0] - '0';
+		if (strstr_P(bluetoothBuffer, PSTR("D094")) != nullptr) {
+			if (strlen(field) == 1 && isDigit(field[0]) &&
+				updateConfigurationText(_addressDelayFindMe, sizeof(_bufDelayFindMe), field)) {
+				_delayFindMe = field[0] - '0';
 			}
 			loadConfigurationMenu();
 		}
@@ -799,38 +829,34 @@ void blueToothConfigurationSystem() {
 		//	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));*/
 		//}
 
-		if (_bluetoothData.indexOf(F("D005")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if ((splitString == "0" || splitString == "1") &&
-				updateConfigurationText(_addressStartBufPirSensorIsON, sizeof(_bufPirSensorIsON), splitString)) {
-				_isPIRSensorActivated = atoi(splitString.c_str());
+		if (strstr_P(bluetoothBuffer, PSTR("D005")) != nullptr) {
+			if (((field[0] == '0' && field[1] == '\0') || (field[0] == '1' && field[1] == '\0')) &&
+				updateConfigurationText(_addressStartBufPirSensorIsON, sizeof(_bufPirSensorIsON), field)) {
+				_isPIRSensorActivated = atoi(field);
 			}
 			loadConfigurationMenu();
 		}
 
-		if (_bluetoothData.indexOf(F("D010")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString) &&
-				updateConfigurationText(_addressStartDeviceAddress, _addressStartDeviceName - _addressStartDeviceAddress, splitString)) {
-				_deviceAddress = splitString;
+		if (strstr_P(bluetoothBuffer, PSTR("D010")) != nullptr) {
+			if (isValidNumber(field) &&
+				updateConfigurationText(_addressStartDeviceAddress, _addressStartDeviceName - _addressStartDeviceAddress, field)) {
+				strcpy(_deviceAddress, field);
 			}
 			loadConfigurationMenu();
 		}
 
-		if (_bluetoothData.indexOf(F("D011")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if (isValidNumber(splitString) &&
-				updateConfigurationText(_addressStartDeviceName, sizeof(_bufDeviceName), splitString)) {
-				_deviceName = splitString;
+		if (strstr_P(bluetoothBuffer, PSTR("D011")) != nullptr) {
+			if (isValidNumber(field) &&
+				updateConfigurationText(_addressStartDeviceName, sizeof(_bufDeviceName), field)) {
+				strcpy(_deviceName, field);
 			}
 			loadConfigurationMenu();
 		}
 
-		if (_bluetoothData.indexOf(F("D012")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if ((splitString == "0" || splitString == "1" || splitString == "2") &&
-				updateConfigurationText(_addressStartFindOutPhonesON, sizeof(_bufFindOutPhonesON), splitString)) {
-				_findOutPhonesMode = atoi(splitString.c_str());
+		if (strstr_P(bluetoothBuffer, PSTR("D012")) != nullptr) {
+			if (((field[0] == '0' && field[1] == '\0') || (field[0] == '1' && field[1] == '\0') || (field[0] == '2' && field[1] == '\0')) &&
+				updateConfigurationText(_addressStartFindOutPhonesON, sizeof(_bufFindOutPhonesON), field)) {
+				_findOutPhonesMode = atoi(field);
 				if (_findOutPhonesMode != 0) {
 					_isBTSleepON = 0;
 					if (_findOutPhonesMode == 2) {
@@ -850,11 +876,10 @@ void blueToothConfigurationSystem() {
 			loadConfigurationMenu();
 		}
 
-		if (_bluetoothData.indexOf(F("D013")) > -1) {
-			String splitString = splitStringIndex(_bluetoothData, ';', 1);
-			if ((splitString == "0" || splitString == "1") &&
-				updateConfigurationText(_addressExternalInterruptIsOn, sizeof(_bufExternalInterruptIsON), splitString)) {
-				_isExternalInterruptOn = atoi(splitString.c_str());
+		if (strstr_P(bluetoothBuffer, PSTR("D013")) != nullptr) {
+			if (((field[0] == '0' && field[1] == '\0') || (field[0] == '1' && field[1] == '\0')) &&
+				updateConfigurationText(_addressExternalInterruptIsOn, sizeof(_bufExternalInterruptIsON), field)) {
+				_isExternalInterruptOn = atoi(field);
 			}
 			loadConfigurationMenu();
 		}
@@ -864,23 +889,23 @@ void blueToothConfigurationSystem() {
 #pragma Configuration Menu endregion
 
 #pragma region Security-M004
-		if (_bluetoothData.indexOf(F("M004")) > -1) {
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Security"), BlueToothCommandsUtil::Title));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw.:"), BlueToothCommandsUtil::Menu, F("005")));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change name:"), BlueToothCommandsUtil::Menu, F("006")));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+		if (strstr_P(bluetoothBuffer, PSTR("M004")) != nullptr) {
+			bluetoothFrame(F("Security"), F(";TIT"));
+			bluetoothFrame(F("Change passw.:"), F(";M005"));
+			bluetoothFrame(F("Change name:"), F(";M006"));
+			Serial.println(F(";E"));
 		}
 #pragma region Menu
-		if (_bluetoothData.indexOf(F("M005")) > -1) {
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw."), BlueToothCommandsUtil::Title));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Insert old passw.:"), BlueToothCommandsUtil::Data, F("006")));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+		if (strstr_P(bluetoothBuffer, PSTR("M005")) != nullptr) {
+			bluetoothFrame(F("Change passw."), F(";TIT"));
+			bluetoothFrame(F("Insert old passw.:"), F(";D006"));
+			Serial.println(F(";E"));
 		}
 
-		if (_bluetoothData.indexOf(F("M006")) > -1) {
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw."), BlueToothCommandsUtil::Title));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Insert name:"), BlueToothCommandsUtil::Data, F("007")));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+		if (strstr_P(bluetoothBuffer, PSTR("M006")) != nullptr) {
+			bluetoothFrame(F("Change passw."), F(";TIT"));
+			bluetoothFrame(F("Insert name:"), F(";D007"));
+			Serial.println(F(";E"));
 		}
 #pragma endregion
 
@@ -889,55 +914,53 @@ void blueToothConfigurationSystem() {
 #pragma endregion
 
 #pragma region Data
-		if (_bluetoothData.indexOf(F("D006")) > -1) {
-			String confirmedOldPassword = splitStringIndex(_bluetoothData, ';', 1);
+		if (strstr_P(bluetoothBuffer, PSTR("D006")) != nullptr) {
 
-			if (_oldPassword == confirmedOldPassword) {
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw."), BlueToothCommandsUtil::Title));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Insert new passw:"), BlueToothCommandsUtil::Data, F("008")));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+			if (strcmp(_oldPassword, field) == 0) {
+				bluetoothFrame(F("Change passw."), F(";TIT"));
+				bluetoothFrame(F("Insert new passw:"), F(";D008"));
+				Serial.println(F(";E"));
 			}
 			else {
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw."), BlueToothCommandsUtil::Title));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Wrong passw:"), BlueToothCommandsUtil::Message));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+				bluetoothFrame(F("Change passw."), F(";TIT"));
+				bluetoothFrame(F("Wrong passw:"), F(";MES"));
+				Serial.println(F(";E"));
 			}
 		}
 
-		if (_bluetoothData.indexOf(F("D008")) > -1) {
-			_newPassword = splitStringIndex(_bluetoothData, ';', 1);
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw."), BlueToothCommandsUtil::Title));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Confirm pass:"), BlueToothCommandsUtil::Data, F("009")));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+		if (strstr_P(bluetoothBuffer, PSTR("D008")) != nullptr) {
+			strcpy(_newPassword, field);
+			bluetoothFrame(F("Change passw."), F(";TIT"));
+			bluetoothFrame(F("Confirm pass:"), F(";D009"));
+			Serial.println(F(";E"));
 		}
 
-		if (_bluetoothData.indexOf(F("D009")) > -1) {
-			if (_newPassword == splitStringIndex(_bluetoothData, ';', 1)) {
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw."), BlueToothCommandsUtil::Title));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("changed:"), BlueToothCommandsUtil::Message));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+		if (strstr_P(bluetoothBuffer, PSTR("D009")) != nullptr) {
+			if (strcmp(_newPassword, field) == 0) {
+				bluetoothFrame(F("Change passw."), F(";TIT"));
+				bluetoothFrame(F("changed:"), F(";MES"));
+				Serial.println(F(";E"));
 				delay(2000);
-				btSerial.set_password(_newPassword.c_str());
+				btSerial.set_password(_newPassword);
 				btSerial.set_to_slave_mode();
-				_oldPassword = _newPassword;
+				strcpy(_oldPassword, _newPassword);
 			}
 
 			else {
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw."), BlueToothCommandsUtil::Title));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("passw. doesn't match"), BlueToothCommandsUtil::Message));
-				bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
-				bluetoothPrintln("D006");
+				bluetoothFrame(F("Change passw."), F(";TIT"));
+				bluetoothFrame(F("passw. doesn't match"), F(";MES"));
+				Serial.println(F(";E"));
+				Serial.println(F("D006"));
 			}
 		}
 
-		if (_bluetoothData.indexOf(F("D007")) > -1) {
-			String btName = splitStringIndex(_bluetoothData, ';', 1);
+		if (strstr_P(bluetoothBuffer, PSTR("D007")) != nullptr) {
 
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("Change passw."), BlueToothCommandsUtil::Title));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(F("changed:"), BlueToothCommandsUtil::Message));
-			bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));
+			bluetoothFrame(F("Change passw."), F(";TIT"));
+			bluetoothFrame(F("changed:"), F(";MES"));
+			Serial.println(F(";E"));
 			delay(2000);
-			btSerial.set_name(btName.c_str());
+			btSerial.set_name(field);
 			btSerial.set_to_slave_mode();
 		}
 
@@ -949,9 +972,9 @@ void blueToothConfigurationSystem() {
 	}
 }
 
-boolean isValidNumber(String str) {
-	for (byte i = 0; i < str.length(); i++) {
-		if (isDigit(str.charAt(i)))
+boolean isValidNumber(const char* text) {
+	for (; *text; ++text) {
+		if (isDigit(*text))
 			return true;
 	}
 	return false;
@@ -978,7 +1001,7 @@ void openGarageDoorWithPhone() {
 
 			// isMyPhoneDetected();
 
-		_whatIsHappened = F("P");
+		_whatIsHappened = 'P';
 
 		if (_findOutPhonesMode == 1 && _isPhoneDeviceDetected && isGarageDoorClosed() && _doorState == 0) {
 			blinkLed();
@@ -1021,9 +1044,10 @@ void voltageActivity() {
 		// Serial.println(_voltageValue);
 		_voltageMinValue = 3.25;
 		if (_voltageValue < _voltageMinValue) {
-			_whatIsHappened = F("V");
+			_whatIsHappened = 'V';
 
-			String message = "V01N" + String(_voltageValue);
+			char message[16] = "V01N";
+			dtostrf(_voltageValue, 4, 2, message + 4);
 			sendMessageToComunicatorDevice(message);
 		}
 	}
@@ -1051,7 +1075,7 @@ int freeRam() {
 	return (int)&v - (__brkval == 0 ? (int)&__heap_start : (int)__brkval);
 }
 
-void sendMessageToComunicatorDevice(String message) {
+void sendMessageToComunicatorDevice(const char* message) {
 	if ((millis() < delayTimeForPhoneDeviceDetected)) {
 		return;
 	}
@@ -1061,15 +1085,11 @@ void sendMessageToComunicatorDevice(String message) {
 	bool isMessageReceived = false;
 	delay(1000);
 	while (!isMessageReceived) {
-		if (softwareSerial.available() > 0) {
-			String messageReceived = softwareSerial.readString();
-
-			if (messageReceived.startsWith("H")) {
-				// Serial.print(F("Trasm: ")); Serial.println(message);
-				softwareSerial.print(message);
-				softwareSerial.print("*");
-				isMessageReceived = true;
-			}
+		char reply[kCommunicatorFrameSize];
+		if (readCommunicatorFrame(reply, sizeof(reply), false) && reply[0] == 'H') {
+			softwareSerial.print(message);
+			softwareSerial.print("*");
+			isMessageReceived = true;
 		}
 	}
 	digitalWrite(softwareSerialExternalDevicesPinAlarm, HIGH);
