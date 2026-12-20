@@ -662,26 +662,11 @@ String calculateBatteryLevel(float batteryLevel)
 }
 
 void loadMainMenu() {
-	char* alarmStatus = new char[15];
-
-	if (_isAlarmOn) {
-		String(F("Alarm ON")).toCharArray(alarmStatus, 15);
-	}
-	else {
-		String(F("Alarm OFF")).toCharArray(alarmStatus, 15);
-	}
-
-	char result[30]; // array to hold the result.
-
-	strcpy(result, alarmStatus); // copy string one into the result.
-
-	// ChipTemp* chipTemp = new ChipTemp();
-	int internalTemperature = getTemp(); // chipTemp->celsius();
-	/*delete (chipTemp);*/
-	delete (alarmStatus);
-
+	int internalTemperature = getTemp();
 	String battery = calculateBatteryLevel(_voltageValue);
-	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(result, BlueToothCommandsUtil::Title));
+
+	const __FlashStringHelper* alarmStatus = _isAlarmOn ? F("Alarm ON") : F("Alarm OFF");
+	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(alarmStatus, BlueToothCommandsUtil::Title));
 
 	// char* commandString = new char[15];
 
