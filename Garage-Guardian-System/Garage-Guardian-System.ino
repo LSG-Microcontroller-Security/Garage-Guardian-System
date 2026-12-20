@@ -66,6 +66,7 @@ ActivityManager* _delayForVoltage = new ActivityManager(5 * 60);
 String _oldPassword = "";
 String _newPassword = "";
 const byte _addressStartBufTemperatureIsOn = 14;
+
 const byte _addressStartBufTemperatureMax = 16;
 
 const byte _addressStartBufPirSensorIsON = 19;
@@ -106,7 +107,6 @@ const unsigned long kTiltMinSpanMs = 2000UL;
 const unsigned long kTiltWindowMs = 3000UL;
 const uint8_t kTiltMinEdges = 5;
 const unsigned long kDoorOpenConfirmMs = 2000UL;
-
 volatile bool _isOnMotionDetect = false; // Qualified vibration, not a raw edge.
 volatile bool externalMotionCaptureEnabled = false;
 volatile bool doorContactLow = false;
@@ -115,25 +115,15 @@ volatile unsigned long doorLowSince = 0;
 volatile uint8_t tiltEdgeCount = 0;
 volatile unsigned long tiltFirstEdge = 0;
 volatile unsigned long tiltLastEdge = 0;
-
 bool _isAlarmOn = true;
-
 String _whatIsHappened = "";
-
 uint8_t _isBTSleepON = 1;
-
 uint8_t _isExternalInterruptOn = 0;
-
 uint8_t _findOutPhonesMode = 0;
-
 uint8_t _tempMax = 0;
-
 uint8_t _delayFindMe = 1;
-
 unsigned int _offSetTempValue = DEFAULT_TEMPERATURE_OFFSET;
-
 // String _signalStrength;
-
 String _deviceAddress = "";
 
 String _deviceAddress2 = "";
