@@ -27,7 +27,7 @@ Reviewed on 26/03/2013
 // for arduino IDE
 
 
-// for some MCUs (i.e. the ATmega2560) there's no definition for RAMSTART
+// for some MCUs (i.e. the ATmega2560) there's no definition for RAMSTART test
 #ifndef RAMSTART
 extern int __data_start;
 #endif
