@@ -57,8 +57,8 @@ extern int __brkval;
 #include <SoftwareSerial.h>
 #include <util/atomic.h>
 #include "GitVersion.h"
-ActivityManager* _delayForTemperature = new ActivityManager(2 * 60);
-ActivityManager* _delayForVoltage = new ActivityManager(5 * 60);
+ActivityManager _delayForTemperature(2 * 60);
+ActivityManager _delayForVoltage(5 * 60);
 //ActivityManager* _delayForFindPhone = new ActivityManager(30);
 // ActivityManager* _delayForSignalStrength = new ActivityManager(30);
 // ActivityManager* _delayForGetDataFromExternalDevice = new ActivityManager(30);
@@ -1145,7 +1145,7 @@ void reedRelaySensorActivity(uint8_t pin) {
 }
 
 void internalTemperatureActivity() {
-	if (_delayForTemperature->IsDelayTimeFinished(true)) {
+	if (_delayForTemperature.IsDelayTimeFinished(true)) {
 		/*if (_isTemperatureCheckOn == 0) return;*/
 
 		/*ChipTemp* chipTemp = new ChipTemp();*/
@@ -1160,7 +1160,7 @@ void internalTemperatureActivity() {
 }
 
 void voltageActivity() {
-	if (_delayForVoltage->IsDelayTimeFinished(true)) {
+	if (_delayForVoltage.IsDelayTimeFinished(true)) {
 		// Serial.println(analogRead(voltagePin));
 		_voltageValue = (5.1 / 1024.00) * analogRead(voltagePin);
 		// Serial.println(_voltageValue);
