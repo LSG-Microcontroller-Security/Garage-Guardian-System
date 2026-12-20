@@ -55,11 +55,8 @@ extern int __brkval;
 #include <ActivityManager.h>
 #include <TimeLib.h>
 #include <SoftwareSerial.h>
-<<<<<<< HEAD
 #include <util/atomic.h>
-=======
 #include "GitVersion.h"
->>>>>>> feature/GGS-3-show-git-versions
 char version[15] = "-G02 2.20-alfa";
 ActivityManager* _delayForTemperature = new ActivityManager(2 * 60);
 ActivityManager* _delayForVoltage = new ActivityManager(5 * 60);
