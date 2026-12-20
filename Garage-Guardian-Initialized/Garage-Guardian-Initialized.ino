@@ -14,7 +14,6 @@ static_assert(BLUETOOTH_MODULE_VERSION == 2 || BLUETOOTH_MODULE_VERSION == 3,
               "Bluetooth module version must be 2 or 3");
 
 // Same addresses and text format as Garage-Guardian-System.ino on develop.
-constexpr char PIR_ENABLED[] = "0";
 constexpr char FIND_PHONE_MODE[] = "0";   // 0 leaves automatic phone opening disabled.
 constexpr char FIND_PHONE_ATTEMPTS[] = "1";
 constexpr char EXTERNAL_INTERRUPT_ENABLED[] = "1";
@@ -42,7 +41,6 @@ void updateText(int address, size_t capacity, const char* value) {
 }
 
 void initializeConfiguration() {
-  updateText(19, 2, PIR_ENABLED);
   updateText(48, 2, FIND_PHONE_MODE);
   updateText(94, 2, FIND_PHONE_ATTEMPTS);
   updateText(96, 2, EXTERNAL_INTERRUPT_ENABLED);

@@ -67,8 +67,6 @@ constexpr size_t kBluetoothFrameSize = 64;
 constexpr size_t kCommunicatorFrameSize = 64;
 char _oldPassword[kBluetoothFrameSize] = {};
 char _newPassword[kBluetoothFrameSize] = {};
-const byte _addressStartBufPirSensorIsON = 19;
-
 const byte _addressStartDeviceAddress = 21;
 
 const byte _addressStartDeviceName = 33;
@@ -86,8 +84,6 @@ uint8_t bluetoothModuleVersion = DefaultBluetoothVersion;
 const byte _addressDelayFindMe = 94;
 
 const byte _addressExternalInterruptIsOn = 96;
-
-uint8_t _isPIRSensorActivated = 0;
 
 bool _isBlueLedDisable = false;
 
@@ -125,8 +121,6 @@ unsigned long _millsStart = 0;
 
 bool _isMasterMode = false;
 
-unsigned long _pirSensorTime = 0;
-
 unsigned long _timeForSetBTConfiguration = 0;
 
 // String _apn = "";
@@ -134,10 +128,6 @@ unsigned long _timeForSetBTConfiguration = 0;
 bool _isPhoneDeviceDetected = false;
 
 bool isBuzzerDisable = false;
-
-const int BUFSIZEPIRSENSORISON = 2;
-
-char _bufPirSensorIsON[BUFSIZEPIRSENSORISON];
 
 const int BUFSIZEFINDOUTPHONESON = 2;
 
@@ -166,8 +156,6 @@ static const uint8_t voltagePin = A1;
 static const uint8_t interruptExternalMotionPin = 3;
 
 static const uint8_t relayPin = A4;
-
-static const uint8_t pirSensor2Pin = A5;
 
 static const uint8_t softwareSerialExternalDevicesTxPort = 12;
 
@@ -267,8 +255,6 @@ void setup() {
 	btSerial.turnOnBlueTooth();
 
 	_whatIsHappened = 'X';
-
-	//pinMode(pirSensor2Pin, INPUT_PULLUP);
 
 	blinkLed();
 
@@ -418,9 +404,6 @@ void initilizeEEPromData() {
 
 	eepromRW->eeprom_read_string(_addressStartFindOutPhonesON, _bufFindOutPhonesON, BUFSIZEFINDOUTPHONESON);
 	_findOutPhonesMode = atoi(&_bufFindOutPhonesON[0]);
-
-	eepromRW->eeprom_read_string(_addressStartBufPirSensorIsON, _bufPirSensorIsON, BUFSIZEPIRSENSORISON);
-	_isPIRSensorActivated = atoi(&_bufPirSensorIsON[0]);
 
 	eepromRW->eeprom_read_string(_addressStartDeviceAddress, _bufDeviceAddress, BUFSIZEDEVICEADDRESS);
 	strcpy_P(_deviceAddress, PSTR("1887,40,d33d50"));
@@ -672,11 +655,6 @@ void loadConfigurationMenu() {
 	// String(F("Configuration")).toCharArray(commandString, 15);
 	bluetoothFrame(F("Configuration"), F(";TIT"));
 
-	if (_findOutPhonesMode != 2) {
-		// String(F("PIR status:")).toCharArray(commandString, 15);
-		bluetoothNumberField(F("PIR status:"), _isPIRSensorActivated, F(";D005"));
-	}
-
 	if (_findOutPhonesMode != 0) {
 		// String(F("Addr:")).toCharArray(commandString, 15);
 		bluetoothTextField(F("Addr:"), _deviceAddress, F(";D010"));
@@ -829,14 +807,6 @@ void blueToothConfigurationSystem() {
 		//	bluetoothPrintln(BlueToothCommandsUtil::CommandConstructor(BlueToothCommandsUtil::EndTrasmission));*/
 		//}
 
-		if (strstr_P(bluetoothBuffer, PSTR("D005")) != nullptr) {
-			if (((field[0] == '0' && field[1] == '\0') || (field[0] == '1' && field[1] == '\0')) &&
-				updateConfigurationText(_addressStartBufPirSensorIsON, sizeof(_bufPirSensorIsON), field)) {
-				_isPIRSensorActivated = atoi(field);
-			}
-			loadConfigurationMenu();
-		}
-
 		if (strstr_P(bluetoothBuffer, PSTR("D010")) != nullptr) {
 			if (isValidNumber(field) &&
 				updateConfigurationText(_addressStartDeviceAddress, _addressStartDeviceName - _addressStartDeviceAddress, field)) {
@@ -859,9 +829,6 @@ void blueToothConfigurationSystem() {
 				_findOutPhonesMode = atoi(field);
 				if (_findOutPhonesMode != 0) {
 					_isBTSleepON = 0;
-					if (_findOutPhonesMode == 2) {
-						_isPIRSensorActivated = 0;
-					}
 				}
 				else {
 					/*const int BUFSIZEBTSLEEPISON = 2;
@@ -994,13 +961,7 @@ void openGarageDoorWithPhone() {
 			deltaTimeForOpenTheDoor = 0;
 		}
 	}
-	if (/*_isPIRSensorActivated &&*/ _isAlarmOn) {
-		/*	if (isThereSomeOneInFrontOfGarage())
-			{*/
-			/*Serial.println("isThereSomeOneInFrontOfGarage");*/
-
-			// isMyPhoneDetected();
-
+	if (_isAlarmOn) {
 		_whatIsHappened = 'P';
 
 		if (_findOutPhonesMode == 1 && _isPhoneDeviceDetected && isGarageDoorClosed() && _doorState == 0) {
@@ -1019,12 +980,7 @@ void openGarageDoorWithPhone() {
 			sendMessageToComunicatorDevice(message);
 		}*/
 
-		//}
 	}
-}
-
-bool isThereSomeOneInFrontOfGarage() {
-	return digitalRead(pirSensor2Pin);
 }
 
 bool isGarageDoorClosed() {
